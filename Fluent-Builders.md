@@ -14,7 +14,7 @@ The five builders are:
 | `NNTrainerParamsBuilder` | `NNTrainerParams.builder()` | `NNTrainerParams` |
 | `LogitsChainBuilder` | `LogitsChain.builder()` | `LogitsChain` |
 
-All follow the same contract: call **one variant method** (for scheduler and optimizer) or **one or more setter methods** (for transformer and trainer), then chain any optional modifiers, then call `.build()` to produce the immutable dataclass. Method-call order is independent — the last call wins for any given field.
+All follow the same contract: call **one variant method** (for scheduler and optimizer) or **one or more setter methods** (for transformer and trainer), then chain any optional modifiers, then call `.build()` to produce the immutable dataclass. Method-call order is independent — the last call wins for any given field. **Exception:** `.context()` and `.dropout()` on `NNTransformerParamsBuilder` are **atomic pairs** — each call sets both its fields together; see the caveat in the [NNTransformerParamsBuilder section](#nntransformerparamsbuilder) below.
 
 ```python
 from nnx import NNOptimParams, NNSchedulerParams
@@ -124,6 +124,8 @@ Reached via `NNTransformerParams.builder()`. Three setter methods are **required
 | `.tied_embeddings(value)` | `tie_embeddings` | `True` |
 
 The `.layers()` method catches `d_model % heads != 0` immediately — earlier than the dataclass `__post_init__`, which would fire only after all kwargs are typed.
+
+> **Atomic-pair caveat — `.context()` and `.dropout()`:** Each of these two methods sets **both** its fields in a single call. Omitting a parameter reverts that field to its default — it does NOT carry over from a prior call. For example, `.context(rope_base=500_000.0).context(max_seq_len=128)` yields `max_seq_len=128` but resets `rope_base` back to the default `10000.0`. Similarly, `.dropout(resid=0.3).dropout(attn=0.5)` yields `attn=0.5` but resets `resid_dropout` to `0.0`. **Always pass both arguments together in a single call** when you need non-default values for both. This is by design (the builder's docstring explicitly documents it); do not work around it by splitting the call.
 
 ```python
 from nnx import NNTransformerParams

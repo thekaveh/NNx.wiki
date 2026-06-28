@@ -84,17 +84,25 @@ The [[Fluent-Builders]] preserve this invariant by design: builders hold a `self
 
 ## run.id and md5 hashing
 
-Every `NNModel.train(params)` call produces a **run directory** under `runs/<id>/`. The `id` is:
+Every `NNModel.train(params)` call produces a **run directory** under `runs/<id>/`. The `id` is computed in `NNRun.__post_init__` by building a **partial state dict** (before the id field exists) and hashing it with Python's `str()` repr — not `json.dumps`:
 
 ```python
-import hashlib, json
+import hashlib
 
-run_id = hashlib.md5(
-    json.dumps(run.state(), sort_keys=True).encode()
-).hexdigest()
+# Build partial dict from the three required params sub-objects
+state = {
+    "model": run.model.state(),
+    "net":   run.net.state(),
+    "train": run.train.state(),
+}
+# trainer is omitted when None (back-compat: NNModel runs keep their old ids)
+if run.trainer is not None:
+    state["trainer"] = run.trainer.state()
+
+run_id = hashlib.md5(str(state).encode("utf-8")).hexdigest()
 ```
 
-`run.state()` is the serialised config — the union of `NNModelParams`, `NNParams`, optim + scheduler params, training params. Two runs with **identical configuration** write to the **same directory**: re-running the same config picks up the last checkpoint rather than overwriting previous results.
+Two key details: the serialiser is `str(dict)` (Python repr), **not** `json.dumps`; and the input is the partial `{model, net, train[, trainer]}` dict, **not** the full `run.state()` (which also contains the `id` key itself, added after). Two runs with **identical configuration** write to the **same directory**: re-running the same config picks up the last checkpoint rather than overwriting previous results.
 
 ### What is NOT in the hash (and why)
 
@@ -123,7 +131,7 @@ If adding a new field without omit-when-default causes hashes to shift, all prev
 
 ## Back-compat promises
 
-From `CONTRIBUTING.md §3` and `§8`:
+Per the back-compat invariants in CONTRIBUTING.md:
 
 - Public API renames require a deprecation shim and a `__getattr__` alias for at least one minor version before removal.
 - Changing the on-disk `runs/<id>/` format is not allowed without a versioned reader.
@@ -154,4 +162,4 @@ NNModel(...).train(params=NNTrainParams(
 - [[Params-Reference-Core]] — field-by-field tables including defaults
 - [[Persistence-Runs-and-Checkpoints]] — `NNRun` save/load, checkpoint cadence, the `runs/best` symlink
 - [[Enums-Reference]] — enum values stored in `state()` as string keys
-- [API reference](https://thekaveh.github.io/NNx/api/) · [source: `nn/params/`](https://github.com/thekaveh/NNx/blob/main/src/nnx/nn/params/) · [CONTRIBUTING §3](https://github.com/thekaveh/NNx/blob/main/CONTRIBUTING.md)
+- [API reference](https://thekaveh.github.io/NNx/api/) · [source: `nn/params/`](https://github.com/thekaveh/NNx/blob/main/src/nnx/nn/params/) · [CONTRIBUTING](https://github.com/thekaveh/NNx/blob/main/CONTRIBUTING.md)
