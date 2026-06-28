@@ -165,8 +165,8 @@ Frozen dataclass (subclass of `NNParams`). Fields:
 | `n_heads` | `int` | — | Attention heads. Must divide `d_model`. |
 | `d_model` | `int` | — | Embedding / residual stream dimension. |
 | `ffn_mult` | `int` | `4` | SwiGLU hidden-dim multiplier over `d_model`. |
-| `max_seq_len` | `int` | `512` | Maximum sequence length for RoPE. |
-| `rope_base` | `int` | `10000` | RoPE frequency base. |
+| `max_seq_len` | `int` | — | Maximum sequence length for RoPE. |
+| `rope_base` | `float` | `10000.0` | RoPE frequency base. |
 | `tie_embeddings` | `bool` | `True` | Share input embedding and LM-head weights. |
 | `attn_dropout` | `float` | `0.0` | Dropout on attention weights. |
 | `resid_dropout` | `float` | `0.0` | Dropout on residual stream. |
@@ -192,7 +192,7 @@ Quick BPE training helper (Whitespace pre-tokenizer + BPE + BpeTrainer). Pass ei
 ```python
 generate(
     prompt: str,
-    max_new_tokens: int = 100,
+    max_new_tokens: int = 64,
     temperature: float = 1.0,
     top_k: int | None = None,
     top_p: float | None = None,
