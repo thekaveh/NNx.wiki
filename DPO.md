@@ -108,7 +108,7 @@ step_fn = dpo_train_step_factory(ref_model, beta=0.1, pad_token_id=1)
 |---|---|---|
 | `ref_model` | required | A `GenerativeNNModel` (or `NNModel`) whose weights serve as the frozen reference policy. Its parameters are not modified by the training loop. |
 | `beta` | `0.1` | KL penalty coefficient — controls how sharply the policy may diverge from the reference. Rafailov et al. recommend `0.1`; practical range is `[0.01, 0.5]`. |
-| `pad_token_id` | required | Token id used to pad responses in the dataset. Padded positions are excluded from the per-sequence log-prob sums. |
+| `pad_token_id` | `None` | Token id used to pad responses in the dataset. When `None`, no positions are masked. When set, padded positions are excluded from the per-sequence log-prob sums. |
 
 Returns a `TrainStepFn` for `NNModel.train(...)`. The step performs two forward passes through the policy and two through the reference per row. It reports `loss` (the DPO loss) and `error` (negated chosen−rejected log-prob gap — lower is better, same monotone direction as `loss`).
 
@@ -205,7 +205,7 @@ For production-scale preference tuning, use a dedicated stack (`trl`, `axolotl`,
 
 | Symbol | Module | Notes |
 |---|---|---|
-| `dpo_train_step_factory` | `nnx` | `(ref_model, beta=0.1, pad_token_id) → TrainStepFn` |
+| `dpo_train_step_factory` | `nnx` | `(ref_model, beta=0.1, pad_token_id=None) → TrainStepFn` |
 | `NNPreferenceDataset` | `nnx` | `Dataset` for `(prompt, chosen, rejected)` triples. Exposes `.train_loader`, `.val_loader`, `.test_loader`. |
 
 ## See also

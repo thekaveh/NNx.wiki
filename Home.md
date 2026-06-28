@@ -141,13 +141,13 @@ Full prose walkthrough: [[Core-Concepts-and-Architecture]].
 | [[Params-Reference-Core]] | NNParams, NNModelParams, NNTrainParams, NNOptimParams, NNSchedulerParams |
 | [[Params-Reference-Trainer]] | NNTrainerParams, multi-optim shape |
 | [[Params-Reference-Transformer-and-Tokenizer]] | NNTransformerParams, NNTokenizerParams |
-| [[Enums-Reference]] | Nets, Losses, Optims, Schedulers, Activations, Devices, Checkpoints |
+| [[Enums-Reference]] | Nets, Losses, Optims, Schedulers, Activations, Devices, Checkpoints, NoiseSchedulers |
 | [[Fluent-Builders]] | `.builder()` API for all params classes |
 | [[Train-Step-Factories]] | Every `*_train_step_factory` symbol, signatures |
 | [[Public-API-Surface]] | Full `nnx.__all__` listing |
 | [[Params-and-Back-Compat]] | `state()` / `from_state()` contract, omit-when-default rule |
-| [[Examples-Catalog]] | All 22+ examples in `examples/`, grouped by topic |
-| [[Comparison]] | NNx vs Lightning vs Ignite vs Keras vs Hugging Face Trainer |
+| [[Examples-Catalog]] | All 24 examples in `examples/`, grouped by topic |
+| [[Comparison]] | NNx vs Lightning vs HF Transformers vs fastai vs Composer |
 
 **Project**
 

@@ -127,7 +127,8 @@ from nnx import Callback
 
 class PrintLoss(Callback):
     def on_epoch_end(self, ctx):
-        print(f"epoch {ctx.epoch}: val_loss={ctx.idp.val_edp.loss:.4f}")
+        if ctx.idp.val_edp is not None:  # val_edp is Optional; only set when a val_loader is configured
+            print(f"epoch {ctx.epoch}: val_loss={ctx.idp.val_edp.loss:.4f}")
 
 model.train(params=train_params, callbacks=[PrintLoss()])
 ```

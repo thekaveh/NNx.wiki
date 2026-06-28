@@ -82,7 +82,7 @@ from nnx import DiffusionMLP
 net = DiffusionMLP(
     input_dim=2,              # flat feature dimension; must be positive
     hidden_dims=[64, 64],     # None defaults to [128, 128]
-    time_embed_dim=16,        # must be a positive even integer; default 32
+    time_embed_dim=16,        # must be even (positive; 0/negative degenerate); default 32
 )
 ```
 
@@ -94,7 +94,7 @@ Inputs of any rank are flattened internally; output has the same shape as the in
 sinusoidal_time_embed(t: torch.Tensor, dim: int) -> torch.Tensor
 ```
 
-Standard transformer-style sinusoidal positional embedding for scalar timesteps. `t` is a `(B,)` tensor of per-sample integer or float timesteps; `dim` must be a positive even integer. Returns a `(B, dim)` tensor. Used internally by `DiffusionMLP`; exposed so callers building custom denoising networks can reuse the same embedding.
+Standard transformer-style sinusoidal positional embedding for scalar timesteps. `t` is a `(B,)` tensor of per-sample integer or float timesteps; `dim` must be even (positive; 0/negative degenerate). Returns a `(B, dim)` tensor. Used internally by `DiffusionMLP`; exposed so callers building custom denoising networks can reuse the same embedding.
 
 ## Training
 
@@ -200,7 +200,7 @@ See [`examples/08_diffusion_2d_mixture.py`](https://github.com/thekaveh/NNx/blob
 | `DiffusionMLP` | `nn.Module` | Conditional MLP denoiser; `forward(x_t, t) -> eps_pred`; args: `input_dim`, `hidden_dims` (default `[128,128]`), `time_embed_dim` (default `32`, must be even) |
 | `diffusion_train_step_factory` | Function | Accepts a `NoiseSchedule`, returns a DDPM `TrainStepFn` for `NNModel.train(train_step_fn=...)` |
 | `sample` | Function | Reverse-diffusion sampler; args: `model`, `schedule`, `shape`, optional `device`, `generator`; returns `Tensor` of shape `shape` |
-| `sinusoidal_time_embed` | Function | Sinusoidal positional embedding for scalar timesteps; `t: (B,)`, `dim` must be positive even; returns `(B, dim)` |
+| `sinusoidal_time_embed` | Function | Sinusoidal positional embedding for scalar timesteps; `t: (B,)`, `dim` must be even (positive; 0/negative degenerate); returns `(B, dim)` |
 
 ## See also
 

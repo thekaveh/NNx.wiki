@@ -157,8 +157,8 @@ The default scheduler is `ReduceLROnPlateau`. Use `NNSchedulerParams.builder()` 
 ```python
 from nnx import NNSchedulerParams, Schedulers
 
-# Direct kwarg: set kind= explicitly
-NNSchedulerParams(kind=Schedulers.COSINE_ANNEALING, T_max=100, min_lr=1e-7, ...)
+# Direct kwarg: all five required fields (min_lr, factor, patience, cooldown, threshold) must be supplied
+NNSchedulerParams(kind=Schedulers.COSINE_ANNEALING, T_max=100, min_lr=1e-7, factor=0.5, patience=10, cooldown=2, threshold=1e-3)
 
 # Or fluent builder (prevents invalid kind/field combinations)
 scheduler = NNSchedulerParams.builder().one_cycle(

@@ -19,10 +19,10 @@ The compositional payoff: every primitive returns a fresh `nn.Module` (deep-copi
 ## `widen`
 
 ```python
-widen(model, *, layer_name: str, new_width: int) -> nn.Module
+widen(model, *, layer_name: str, new_width: int, rng_seed: Optional[int] = 0) -> nn.Module
 ```
 
-Net2WiderNet (Chen/Goodfellow/Shlens, ICLR 2016): grows a `nn.Linear`'s `out_features` from its current width to `new_width` by duplicating randomly chosen output units and dividing the next layer's corresponding incoming weights by each unit's replication count. The forward output is preserved exactly before any training step.
+Net2WiderNet (Chen/Goodfellow/Shlens, ICLR 2016): grows a `nn.Linear`'s `out_features` from its current width to `new_width` by duplicating randomly chosen output units and dividing the next layer's corresponding incoming weights by each unit's replication count. The forward output is preserved exactly before any training step. `rng_seed=0` (default) makes unit selection deterministic; pass `None` for non-deterministic behaviour.
 
 ```python
 from nnx import widen
@@ -51,7 +51,7 @@ deepen(model, *, after_layer_name: str) -> nn.Module
 
 Net2DeeperNet: inserts an identity-initialized `nn.Linear` (weight = identity, bias = 0) after the named layer. The inserted layer has `dim × dim + dim` parameters.
 
-**ReLU only.** The identity trick is function-preserving only through ReLU activations. For sigmoid, tanh, or GELU networks, `deepen` raises `ValueError` — inserting a Linear there would silently drift the forward output.
+**ReLU only.** The identity trick is function-preserving only through ReLU activations. For sigmoid, tanh, or GELU networks, `deepen` raises `TypeError` (bad insertion site — the layer is not a ReLU-in-Sequential or is not of a supported type) or `ValueError` (detected activation other than ReLU, or `after_layer_name` does not exist). A `KeyError` is raised when the name does not resolve to a submodule.
 
 ```python
 from nnx import deepen
@@ -71,12 +71,12 @@ Parameter growth for `Sequential(Linear(4,8), ReLU(), Linear(8,2))`:
 ## `drop_layer`
 
 ```python
-drop_layer(model, *, layer_name: str, importance=None) -> nn.Module
+drop_layer(model, *, layer_name: Union[str, list[str]], importance=None) -> nn.Module
 ```
 
 Replaces the named layer with `nn.Identity`. Chain-preserving (dotted-name lookup, downstream shapes, and the forward pass all still work), but the function the network computes changes — the dropped layer's transformation is removed. Parameter count drops by the entire dropped layer.
 
-`importance` is an optional importance metric (e.g., from a gradient-based sensitivity analysis). Not required; the replacement to `nn.Identity` is unconditional regardless of the metric.
+`layer_name` accepts either a single dotted submodule name or a list of candidate names. When a list is given, `importance` must also be supplied — the candidate with the **minimum** importance score is dropped (i.e. the one that contributes least to the output). `importance` is ignored when `layer_name` is a plain string (the replacement is unconditional).
 
 ```python
 from nnx import drop_layer

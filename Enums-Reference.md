@@ -34,7 +34,7 @@ model_params = NNModelParams(
 # The Nets enum drives net construction inside NNModel.__init__.
 ```
 
-The graph variants require `pip install "thekaveh-nnx[graph]"`. `Nets.TRANSFORMER` requires `NNTransformerParams` as `net_params` and `pip install "thekaveh-nnx[lm]"` for the tokenizer and dataset utilities.
+Graph nets (`GraphConvNN`, `GraphSageNN`, `GraphAttNN`) ship in the base install — `torch_geometric` is a core dependency; no extra needed. `Nets.TRANSFORMER` requires `NNTransformerParams` as `net_params` and `pip install "thekaveh-nnx[lm]"` for the tokenizer and dataset utilities.
 
 ## Losses
 

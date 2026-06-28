@@ -151,7 +151,7 @@ for idp in run.idps:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `loss` | `float` | Mean loss over all batches |
+| `loss` | `Optional[float]` | Mean loss over all batches (`None` when the step function does not set it) |
 | `error` | `Optional[float]` | 1 − accuracy (None if not computed) |
 | `accuracy` | `float` | Top-1 accuracy |
 | `f1` | `float` | Macro-averaged F1 |
