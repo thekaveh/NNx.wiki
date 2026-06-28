@@ -279,6 +279,12 @@ DPO (Rafailov et al. 2023 — preference-pair fine-tuning against a frozen refer
 | `moe_train_step_factory` | `aux_loss_weight=0.01` | Supervised step + Switch load-balancing penalty. |
 | `MoELinear` | `in_features, out_features, num_experts, top_k=2` | Drop-in for `nn.Linear`. Populates `last_aux_loss` after forward. |
 
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [knowledge_distillation-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/knowledge_distillation-mnist-ffnn-pytorch/notebook.ipynb) — demonstrates iterated self-distillation on MNIST using `born_again_train`.
+
 ## See also
 
 - [[I-JEPA]] — joint-embedding predictive architecture (self-supervised)

@@ -17,8 +17,8 @@
 | `model.train(params: NNTrainParams, train_step_fn=None, callbacks=None)` | `NNRun` | Runs the full training loop; returns a saved run. |
 | `model.evaluate(loader, extra_metrics=None)` | `NNEvaluationDataPoint` | Non-destructive: snaps eval mode, restores training mode on exit. |
 | `model.predict(X)` | `PredictResult` | Non-destructive: snaps eval mode, restores on exit. |
-| `model.freeze(*patterns)` | — | Freezes parameters matching glob patterns. |
-| `model.unfreeze(*patterns)` | — | Unfreezes matching parameters. |
+| `model.freeze(*patterns)` | `int` | Freezes parameters matching glob patterns; returns count of params frozen. |
+| `model.unfreeze(*patterns)` | `int` | Unfreezes matching parameters; returns count of params unfrozen. |
 | `model.to_onnx(path, example_input)` | — | Exports to ONNX (non-destructive). |
 | `NNModel.from_checkpoint(checkpoint)` | `NNModel` | Reconstructs a model from an `NNCheckpoint`. |
 

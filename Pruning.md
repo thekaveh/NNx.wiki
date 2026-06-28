@@ -5,7 +5,7 @@
 `nnx.prune` ships two complementary pruning strategies for `nn.Linear` submodules. Both use the same fnmatch pattern filter convention as `nnx.peft.apply_lora_to` and `nnx.finetune.freeze`:
 
 - **`magnitude_prune`** — unstructured L1 pruning. Zeros the smallest-magnitude weight entries. Pure compression; no hardware speedup on dense matmul, but the resulting weights store more zeros and compress on disk dramatically better.
-- **`semi_structured_24`** — 2:4 semi-structured sparsity via `torchao`. Swaps each matched `nn.Linear`'s weight with a `SparseSemiStructuredTensor`. Real wall-clock speedup (~1.3× training, ~1.1× inference per torchao's ViT/SAM benchmarks) on Ampere+ GPUs; falls back to the dense path on CPU and pre-Ampere hardware.
+- **`semi_structured_24`** — 2:4 semi-structured sparsity via `torchao`. Swaps each matched `nn.Linear`'s weight with a `SparseSemiStructuredTensor`. On Ampere+ GPUs, NVIDIA Sparse Tensor Cores execute the 2:4-sparse matmul at roughly 2× the FLOP rate of the dense path; falls back to the dense path on CPU and pre-Ampere hardware.
 
 Neither function changes the `state_dict` schema of the surviving weights: pruned checkpoints can be loaded into the same code with `strict=True` (when using `bake=True` for `magnitude_prune`).
 
@@ -147,6 +147,12 @@ See [`examples/19_prune_mnist.py`](https://github.com/thekaveh/NNx/blob/main/exa
 |---|---|---|
 | `magnitude_prune` | Function | L1 unstructured pruning on matched `nn.Linear` layers; `sparsity in [0,1)`; `bake=True` (default) restores plain `weight` tensor; returns count pruned |
 | `semi_structured_24` | Function | 2:4 semi-structured sparsity via torchao on matched `nn.Linear` layers; requires Ampere+ GPU; returns count swapped; 0 if no match |
+
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [pruning-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/pruning-mnist-ffnn-pytorch/notebook.ipynb) — sweeps magnitude-based sparsity levels using `nnx.prune.magnitude_prune` on a trained MNIST `FeedFwdNN`.
 
 ## See also
 

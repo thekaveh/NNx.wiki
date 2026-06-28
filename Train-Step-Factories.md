@@ -184,6 +184,12 @@ Each factory-produced step function receives a `TrainStepContext` and is respons
 
 The rest of the training loop — scheduler, callbacks, checkpoint cadence, val loop, incremental save — is unaffected by which step fn you pass.
 
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [knowledge_distillation-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/knowledge_distillation-mnist-ffnn-pytorch/notebook.ipynb) — uses `born_again_train` (which calls `kd_train_step_factory` internally) for iterated self-distillation on MNIST.
+
 ## See also
 
 - [[Training-Paradigms]] — KD, SimCLR, Mixup, CutMix, MoE in depth

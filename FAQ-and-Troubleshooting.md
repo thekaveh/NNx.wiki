@@ -119,9 +119,12 @@ Yes, for the supervised `NNModel.train()` path. NNx writes checkpoints increment
 
 ```python
 run = model.train(
-    params,
-    resume_from_run_id=previous_run.id,
-    resume_from_checkpoint="last",   # or "best"
+    params=NNTrainParams(
+        n_epochs=5,
+        train_loader=loader,
+        resume_from_run_id=previous_run.id,
+        resume_from_checkpoint="last",   # or "best"
+    ),
 )
 ```
 

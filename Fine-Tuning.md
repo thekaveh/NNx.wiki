@@ -152,7 +152,7 @@ Returns a sorted list of the dotted names of all currently frozen parameters und
 
 ### `load_pretrained(module, source, *, key_map, prefix, strict) -> LoadPretrainedResult`
 
-Load external weights into `module`. `source` may be a file path, a state-dict dict, or an `nn.Module`. `prefix` is stripped from source keys first; `key_map` then applies prefix-substitution remapping. When `strict=True`, any missing or unexpected key raises; default is `False` (partial loads are fine for fine-tuning). Returns a `LoadPretrainedResult` named tuple.
+Load external weights into `module`. `source` may be a file path, a state-dict dict, or an `nn.Module`. `prefix` is stripped from source keys first; `key_map` then applies prefix-substitution remapping. When `strict=True`, any missing or unexpected key raises; default is `False` (partial loads are fine for fine-tuning). Returns a `LoadPretrainedResult` frozen dataclass.
 
 ### `LoadPretrainedResult`
 

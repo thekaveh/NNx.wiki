@@ -134,7 +134,7 @@ model.train(
     params=NNTrainParams(
         n_epochs=5,
         train_loader=loader,
-        optim=NNOptimParams(name=Optims.ADAM, max_lr=1e-2, momentum=(0.9, 0.999)),
+        optim=NNOptimParams(name=Optims.ADAM, max_lr=1e-2, weight_decay=0.0, momentum=(0.9, 0.999)),
         scheduler=NNSchedulerParams(min_lr=1e-7, factor=0.5, patience=2, cooldown=1, threshold=1e-3),
     ),
     callbacks=[callback],
@@ -153,6 +153,12 @@ See [`examples/12_quantize_int8.py`](https://github.com/thekaveh/NNx/blob/main/e
 | `quantize_int8` | Function | PTQ INT8 weight-only; deep-copies `model.net`; returns new `NNModel` with `AffineQuantizedTensor` weights; original untouched |
 | `qat_train_step_factory` | Function | Returns a `TrainStepFn`; validates `qat_config` eagerly; per-batch step wraps `base_step` or `default_train_step` |
 | `QATLifecycleCallback` | `Callback` subclass | Manages `prepare`/`convert`; `on_train_begin` inserts fake-quant in place; `on_train_end` converts to real quantized modules |
+
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [quantization-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/quantization-mnist-ffnn-pytorch/notebook.ipynb) — runs PTQ with `quantize_int8` and QAT with `qat_train_step_factory` + `QATLifecycleCallback` on a MNIST `FeedFwdNN`.
 
 ## See also
 

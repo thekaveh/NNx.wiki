@@ -160,7 +160,7 @@ Reached via `NNTrainerParams.builder()`. Used for multi-optimizer scenarios (GAN
 | `.train_loader(loader)` | Training `DataLoader` |
 | `.val_loader(loader)` | Validation `DataLoader` |
 | `.extra_metrics(mapping)` | Extra `{name: callable(y_pred, y_true)}` metrics |
-| `.save_phase_checkpoints(bool)` | Write FIRST / Q1 / Q2 / Q3 / LAST (default `True`) |
+| `.save_phase_checkpoints(bool)` | Write FIRST / Q1 / Q2 / Q3 phase markers in addition to LAST and BEST (default `True`; LAST and BEST are always written) |
 
 ```python
 from nnx import NNTrainerParams, NNOptimParams, NNSchedulerParams

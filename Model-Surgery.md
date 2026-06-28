@@ -2,7 +2,7 @@
 
 # Model Surgery
 
-`nnx.surgery` ships five primitives that take a trained `nn.Module` and return a fresh module with a structural change applied. Three are **function-preserving** — the surged module's forward output matches the original's exactly (within FP32 rounding, `atol=1e-5`) before any training step, so `NNModel.train()` can immediately resume without an accuracy cliff. The other two are chain-preserving but change what the network computes and are meant to be refined via `NNModel.train()` to recover quality.
+`nnx.surgery` ships five primitives that take a trained `nn.Module` and return a fresh module with a structural change applied. Four are **function-preserving** in some sense — `widen` and `deepen` unconditionally preserve the forward output (within FP32 rounding, `atol=1e-5`); `low_rank_factorize` is function-preserving at max rank and approximate below; `expand_embedding` preserves the forward output on original token IDs. Only `drop_layer` is purely chain-preserving — it changes the function the network computes and must be refined via `NNModel.train()` to recover quality. See the table below for the per-primitive breakdown.
 
 The compositional payoff: every primitive returns a fresh `nn.Module` (deep-copied and edited), so the caller's reference to the original survives. That module is a drop-in target for `NNModel.train()` — surgery and training-loop refinement in one toolkit.
 
@@ -234,6 +234,12 @@ Do not relax this tolerance. If a change to these primitives produces `max diff 
 | `drop_layer` | Function | No | Replaces named layer with `nn.Identity`; chain-preserving; `(model, *, layer_name, importance=None)` |
 | `low_rank_factorize` | Function | Yes at max rank | SVD truncation; returns `nn.Sequential(Linear, Linear)`; `(linear, *, rank, method='svd')` |
 | `expand_embedding` | Function | Yes on original rows | Resizes Embedding; returns `(new_emb, frozen_mask)`; `(emb, *, new_num_embeddings, init='zeros')` |
+
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [model_surgery-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/model_surgery-mnist-ffnn-pytorch/notebook.ipynb) — applies `nnx.surgery.widen` and `nnx.surgery.deepen` for function-preserving architectural edits on a trained MNIST `FeedFwdNN`.
 
 ## See also
 

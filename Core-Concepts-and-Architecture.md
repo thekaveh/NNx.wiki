@@ -60,7 +60,7 @@ Every params object satisfies `obj == ParamsClass.from_state(obj.state())`. The 
 
 ### The omit-when-default invariant
 
-New fields added to a params class must omit themselves from `state()` when at their default value. The run `id` is the md5 of the `state()` dict — if a new field with a non-default-omitting value were added, every existing on-disk run id would shift and runs would become unfindable. Regression tests in `tests/test_params_round_trip.py` pin this invariant.
+New fields added to a params class must omit themselves from `state()` when at their default value. The run `id` is the md5 of the pre-id `{model, net, train[, trainer]}` partial dict — if a new field with a non-default-omitting value were added, every existing on-disk run id would shift and runs would become unfindable. Regression tests in `tests/test_params_round_trip.py` pin this invariant.
 
 ## What lands on disk: `runs/<id>/`
 
@@ -80,7 +80,7 @@ runs/<id>/
     └── best.pt.opt.pt
 ```
 
-`<id>` is the md5 of the run's `state()` dict — identical config always writes to the same directory, incremental epochs append to the same `idps.csv`. Every write goes through a tmp-then-rename atomic helper so a `KeyboardInterrupt` mid-save leaves either the previous file or the new file, never a half-written one.
+`<id>` is the md5 of the pre-id `{model, net, train[, trainer]}` partial dict — identical config always writes to the same directory, incremental epochs append to the same `idps.csv`. Every write goes through a tmp-then-rename atomic helper so a `KeyboardInterrupt` mid-save leaves either the previous file or the new file, never a half-written one.
 
 `NNRun` and `NNCheckpoint` are the two persistence objects:
 
@@ -115,8 +115,8 @@ The context carries `ctx.model`, `ctx.run`, `ctx.optimizer`, `ctx.epoch`, `ctx.i
 | Callback | What it does |
 |---|---|
 | `EarlyStopping(patience=N)` | Sets `ctx.should_stop = True` when validation error hasn't improved for N epochs |
-| `LRMonitor` | Records the current LR after each epoch; accessible via `ctx.idp` |
-| `ModelCheckpoint(tag=..., at_epoch=N)` | Saves a custom-tagged checkpoint at a specific epoch |
+| `LRMonitor` | Records the current LR after each epoch; history accessible via `lr_cb.history` |
+| `ModelCheckpoint(epochs=[5, 10], tag="milestone")` | Saves a custom-tagged checkpoint at the specified epoch indices |
 | `TensorBoardCallback(log_dir=...)` | Streams metrics to TensorBoard (requires `thekaveh-nnx[tensorboard]`) |
 | `WandbCallback(...)` | Streams metrics to Weights & Biases (requires `thekaveh-nnx[wandb]`) |
 

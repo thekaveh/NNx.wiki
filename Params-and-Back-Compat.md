@@ -39,7 +39,7 @@ from nnx import NNOptimParams, Optims
 
 params = NNOptimParams(name=Optims.ADAM, max_lr=1e-3, momentum=(0.9, 0.999), weight_decay=0.0)
 s = params.state()
-# → {"name": "adam", "max_lr": 0.001, "momentum": [0.9, 0.999], "weight_decay": 0.0}
+# → {"name": "adam", "max_lr": 0.001, "momentum": "(0.9, 0.999)", "weight_decay": 0.0}
 # (grad_clip_norm and accumulate_grad_batches are omit — they're at default)
 
 restored = NNOptimParams.from_state(s)

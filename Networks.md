@@ -2,7 +2,7 @@
 
 # Networks
 
-NNx ships seven built-in `nn.Module` implementations, all selectable via the `Nets` enum in `NNModelParams`. Each network is constructed from a frozen-dataclass config (`NNParams` or `NNTransformerParams`) so model shape, dropout, and activation are always traceable on disk. Two additional building blocks — `ViTBlock` and `MoELinear` — are reusable module primitives used by I-JEPA and Mixture-of-Experts paradigms respectively.
+NNx ships five built-in `nn.Module` implementations selectable via the `Nets` enum in `NNModelParams` (`FEED_FWD`, `GRAPH_CONV`, `GRAPH_SAGE`, `GRAPH_ATT`, `TRANSFORMER`). Each is constructed from a frozen-dataclass config (`NNParams` or `NNTransformerParams`) so model shape, dropout, and activation are always traceable on disk. Three additional architectures are constructed directly (not via `Nets` or `NNModelParams`): `ViTNN` (Vision Transformer encoder for I-JEPA, takes direct kwargs), `ViTBlock` (single pre-norm ViT block, reused by `JEPAPredictor`), and `MoELinear` (sparse mixture-of-experts drop-in for `nn.Linear`). `GraphNNBase` is the abstract shared base for the three GNN variants.
 
 Switching architectures is a single field change:
 
@@ -218,6 +218,13 @@ run = model.train(params=train_params)
 | `ViTNN` | `nn.Module` | Vision Transformer encoder; I-JEPA backbone |
 | `ViTBlock` | `nn.Module` | Composable ViT attention+FFN block |
 | `MoELinear` | `nn.Module` | Sparse MoE drop-in for `nn.Linear` |
+
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [moe-fmnist-mixture-of-experts-pytorch](https://github.com/thekaveh/ml-lab/blob/main/moe-fmnist-mixture-of-experts-pytorch/notebook.ipynb) — builds a `FeedFwdNN` subclass with `MoELinear` for Fashion-MNIST classification via `NNModel`.
+- Several other ml-lab notebooks ([knowledge_distillation](https://github.com/thekaveh/ml-lab/blob/main/knowledge_distillation-mnist-ffnn-pytorch/notebook.ipynb), [quantization](https://github.com/thekaveh/ml-lab/blob/main/quantization-mnist-ffnn-pytorch/notebook.ipynb), [pruning](https://github.com/thekaveh/ml-lab/blob/main/pruning-mnist-ffnn-pytorch/notebook.ipynb), [model_surgery](https://github.com/thekaveh/ml-lab/blob/main/model_surgery-mnist-ffnn-pytorch/notebook.ipynb)) also build `FeedFwdNN` via `NNModel`.
 
 ## See also
 

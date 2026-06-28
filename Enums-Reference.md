@@ -170,7 +170,7 @@ from nnx import NNCheckpoint, Checkpoints
 ckpt = NNCheckpoint.load(run_id="abc123", which=Checkpoints.BEST)
 ```
 
-Use `NNTrainParams(save_phase_checkpoints=False)` to suppress FIRST / Q1 / Q2 / Q3 / LAST writes and keep only BEST. The `ModelCheckpoint` callback also uses `Checkpoints` values.
+Use `NNTrainParams(save_phase_checkpoints=False)` to suppress FIRST / Q1 / Q2 / Q3 phase-marker writes. LAST and BEST are always written regardless of this flag. The `ModelCheckpoint` callback also uses `Checkpoints` values.
 
 ## NoiseSchedulers
 

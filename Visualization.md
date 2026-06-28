@@ -278,7 +278,7 @@ from nnx.vis_utils import confusion_matrix, classification_report, multi_line_pl
 | `MARGIN_SIZE` | `dict(l=15, r=15, t=30, b=15, pad=0)` | Passed to `Figure.update_layout`. |
 | `RENDERER` | `None` | Plotly renderer override. `None` = auto-detect (notebook/browser). |
 
-Override per-call via the matching kwargs, or set the class attribute globally for the session.
+Override per-call via the matching kwargs. Note that `multi_line_plot`, `scatter_plot`, and `two_dim_tsne_checkpoint_logits` capture `TITLE_SIZE` and `RENDERER` as default-argument values at function-definition time, so changing the class attribute after import does **not** affect those methods — use the per-call kwargs instead. Only `confusion_matrix` reads `VisUtils.RENDERER` dynamically at call time, so the class-attribute override works for that method alone.
 
 ---
 

@@ -206,6 +206,13 @@ Fields degrade gracefully to `None` when unavailable (e.g., `git_commit` is `Non
 | `LRFinderResult` | frozen dataclass | `lrs`, `losses`, `suggested_lr`, `figure` |
 | `env_snapshot` | function | Captures nnx/torch/python/git environment; auto-written to `metadata.yaml` |
 
+## See it in practice
+
+`set_seed` is called at the top of nearly every ml-lab notebook to pin all RNGs before data setup. Examples:
+
+- [tabular_classification-iris-mlp-pytorch](https://github.com/thekaveh/ml-lab/blob/main/tabular_classification-iris-mlp-pytorch/notebook.ipynb) — calls `set_seed` before building the `NNTabularDataset` and `NNModel`.
+- [quantization-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/quantization-mnist-ffnn-pytorch/notebook.ipynb) — calls `set_seed` at notebook start before constructing the PTQ/QAT training pipeline.
+
 ## See also
 
 - [[Datasets]] · [[Training-Loop-and-Callbacks]] · [[Persistence-Runs-and-Checkpoints]] · [[Params-Reference-Core]]

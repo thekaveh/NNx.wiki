@@ -208,6 +208,13 @@ loader = DataLoader(
 | `generator` | kwarg convention | `torch.Generator` used in `random_split` and `NeighborLoader` for seeded splits |
 | `worker_init_fn` | kwarg convention | `dataloader_worker_init_fn` passed to `NeighborLoader` for per-worker seeding |
 
+## See it in practice
+
+Worked end-to-end in [ml-lab](https://github.com/thekaveh/ml-lab):
+
+- [quantization-mnist-ffnn-pytorch](https://github.com/thekaveh/ml-lab/blob/main/quantization-mnist-ffnn-pytorch/notebook.ipynb) — uses `NNDataset` wrapping MNIST for PTQ and QAT comparison.
+- [moe-fmnist-mixture-of-experts-pytorch](https://github.com/thekaveh/ml-lab/blob/main/moe-fmnist-mixture-of-experts-pytorch/notebook.ipynb) — uses `NNDataset` wrapping Fashion-MNIST for sparse MoE classification.
+
 ## See also
 
 - [[Reproducibility-and-Diagnostics]] · [[Training-Loop-and-Callbacks]] · [[DPO]]

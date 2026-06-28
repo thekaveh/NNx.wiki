@@ -63,7 +63,7 @@ params = NNModelParams(
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `net` | `Nets` | — | Which network architecture to instantiate. The `Nets` enum's `__call__` builds the underlying `nn.Module`. |
-| `device` | `Devices` | `Devices.CPU` | Target device (`cpu`, `cuda`, `mps`). Auto-detection: pass `Devices.AUTO` or use `nnx.detect_device()`. |
+| `device` | `Devices` | `Devices.CPU` | Target device (`cpu`, `cuda`, `mps`). Auto-detection: use `Devices.get()` (picks MPS > CUDA > CPU). |
 | `loss` | `Losses` | `Losses.CROSS_ENTROPY` | Loss function used by the default train step and `evaluate()`. |
 | `mixed_precision` | `bool` | `False` | Opt-in fp16 autocast + `GradScaler` during `train()`. Effective on CUDA only; silently bypassed on CPU/MPS. Omitted from `state()` when `False`. |
 

@@ -30,12 +30,10 @@ params = NNTransformerParams(
 # Via the fluent builder (recommended)
 params = (
     NNTransformerParams.builder()
-    .vocab_size(8192)
-    .n_layers(6)
-    .d_model(256)
-    .n_heads(4)
-    .max_seq_len(2048)
-    .dropout(0.1)
+    .vocab(8192)
+    .layers(n=6, heads=4, d_model=256)
+    .context(max_seq_len=2048)
+    .dropout(attn=0.1, resid=0.1)
     .build()
 )
 ```
