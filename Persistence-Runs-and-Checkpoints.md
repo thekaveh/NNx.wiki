@@ -114,7 +114,7 @@ Warm-resume is supported for `NNModel.train()` only. `Trainer` (multi-optimizer)
 | `Checkpoints.LAST` | Every epoch (overwritten each time); plus `.opt.pt` sidecar |
 | `Checkpoints.BEST` | Whenever a new lowest-error checkpoint is reached; plus `.opt.pt` sidecar |
 
-`Checkpoints.__call__` returns the checkpoint's file path relative to `runs/<id>/checkpoints/`. The `Q1`/`Q2`/`Q3` saves can be disabled by passing `save_phase_checkpoints=False` in `NNTrainParams`.
+`str(Checkpoints.BEST)` → `"best"`, the string tag used in filenames; path resolution is internal — use `NNCheckpoint.load(run=..., type=Checkpoints.BEST)` to load by tag. The `Q1`/`Q2`/`Q3` saves can be disabled by passing `save_phase_checkpoints=False` in `NNTrainParams`.
 
 ```python
 from nnx import NNCheckpoint, Checkpoints
@@ -127,7 +127,7 @@ ckpt = NNCheckpoint.load(run="<md5>", type=Checkpoints.BEST)
 
 ## NNIterationDataPoint
 
-`NNIterationDataPoint` (abbreviated IDP) records one epoch's worth of metrics. It is the element type of `NNRun.idps`.
+`NNIterationDataPoint` (abbreviated IDP) records **per-batch** metrics and is the element type of `NNRun.idps`. `train_edp` is computed from the current batch only. `val_edp` is populated only on the last IDP of each epoch (the batch at which the validation loop ran); all other IDPs in the same epoch have `val_edp=None`. When reading `run.idps`, group by `epoch_idx` and take the row where `val_edp` is set to get per-epoch validation metrics.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -152,12 +152,12 @@ for idp in run.idps:
 | Field | Type | Description |
 |-------|------|-------------|
 | `loss` | `float` | Mean loss over all batches |
-| `error` | `float` | 1 − accuracy |
+| `error` | `Optional[float]` | 1 − accuracy (None if not computed) |
 | `accuracy` | `float` | Top-1 accuracy |
 | `f1` | `float` | Macro-averaged F1 |
 | `precision` | `float` | Macro-averaged precision |
 | `recall` | `float` | Macro-averaged recall |
-| `extra` | `Optional[dict]` | User-supplied extra metrics from `NNTrainParams.extra_metrics` |
+| `extra` | `dict` | User-supplied extra metrics from `NNTrainParams.extra_metrics` (empty `{}` by default) |
 
 Custom step functions return an `NNEvaluationDataPoint` — set any metric to `0` or `None` for fields your step doesn't produce.
 
@@ -188,7 +188,7 @@ Every write inside `runs/<id>/` goes through a tmp-then-rename atomic helper: th
 | `NNRun` | dataclass | Run config + idps; saved as `run.yaml` + `idps.csv` |
 | `NNCheckpoint` | dataclass | Network weights + params + IDP snapshot |
 | `Checkpoints` | enum | `FIRST`, `Q1`, `Q2`, `Q3`, `LAST`, `BEST` |
-| `NNIterationDataPoint` | frozen dataclass | Per-epoch metrics: `train_edp`, `val_edp`, `lr`, indices |
+| `NNIterationDataPoint` | frozen dataclass | Per-batch metrics: `train_edp` (current batch), `val_edp` (set only on last IDP per epoch), `lr`, indices |
 | `NNEvaluationDataPoint` | frozen dataclass | Per-pass metrics: `loss`, `error`, `accuracy`, `f1`, `precision`, `recall`, `extra` |
 
 ## See also

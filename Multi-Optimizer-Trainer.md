@@ -89,6 +89,43 @@ trainer_params = (
 
 ---
 
+## NNParamGroupSpec
+
+`NNParamGroupSpec` scopes one optimizer to a named subset of the model's parameters. When `NNOptimParams.param_groups` is set, the optimizer factory calls `build_param_groups()` to assign each trainable parameter to the first spec whose `name_pattern` matches its dotted name (first-match priority; `fnmatch` glob semantics).
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `name_pattern` | `str` | required | fnmatch glob matched against `module.named_parameters()` dotted names — e.g. `"G.*"`, `"encoder.*"`, `"*.bias"` |
+| `lr` | `Optional[float]` | `None` | Absolute LR override for this group. At most one of `lr`/`lr_multiplier` may be set. |
+| `lr_multiplier` | `Optional[float]` | `None` | LR as a multiplier of `NNOptimParams.max_lr` — e.g. `lr_multiplier=0.01` for backbone at 1/100th the head's LR. |
+| `weight_decay` | `Optional[float]` | `None` | Weight-decay override; falls back to `NNOptimParams.weight_decay` when `None`. |
+
+Both `lr` and `lr_multiplier` may be `None` when you only need a `weight_decay` override. A `ValueError` is raised at construction time if both `lr` and `lr_multiplier` are provided simultaneously.
+
+**Strict-partition semantics (Trainer mode):** `Trainer` calls `build_param_groups` with `strict=True`. Unmatched parameters are **dropped** from the optimizer entirely, so two optimizers can own completely disjoint parameter sets. A `ValueError` is raised before training starts if any optimizer's specs match nothing (empty param group). This prevents `opt_G` from silently picking up `D`'s gradients.
+
+In a fine-tuning context (non-`Trainer`), unmatched parameters fall into a default group at `NNOptimParams.max_lr`.
+
+```python
+from nnx import NNOptimParams, NNParamGroupSpec, Optims
+
+# Fine-tuning: backbone at 1/100th the head's LR; no weight_decay on biases
+optim = NNOptimParams(
+    name=Optims.ADAM,
+    max_lr=1e-3,
+    momentum=(0.9, 0.999),
+    weight_decay=5e-4,
+    param_groups=[
+        NNParamGroupSpec(name_pattern="encoder.*", lr_multiplier=0.01),
+        NNParamGroupSpec(name_pattern="*.bias", weight_decay=0.0),
+    ],
+)
+```
+
+In the GAN example below, `NNParamGroupSpec(name_pattern="G.*", lr=2e-4)` ensures `opt_G` trains only the generator's parameters, and `NNParamGroupSpec(name_pattern="D.*", lr=2e-4)` limits `opt_D` to the discriminator's parameters — no gradient cross-talk.
+
+---
+
 ## GAN example
 
 ```python
@@ -153,6 +190,7 @@ See `examples/09_gan_with_trainer.py` for a working 1D mixture-of-Gaussians GAN.
 | `TrainerStepFn` | type alias | `Callable[[TrainerStepContext], NNEvaluationDataPoint]` |
 | `NNTrainerParams` | frozen dataclass | Config: `n_epochs`, `optims` dict, `schedulers` dict, `val_loader`, `seed` |
 | `NNTrainerParamsBuilder` | builder class | Returned by `NNTrainerParams.builder()`; `.optimizer()` + `.scheduler()` + `.build()` |
+| `NNParamGroupSpec` | frozen dataclass | Per-optimizer parameter-group spec: `name_pattern` (fnmatch glob), `lr`, `lr_multiplier`, `weight_decay` |
 
 ## See also
 
