@@ -145,7 +145,7 @@ python -c "import nnx; print(nnx.__file__)"
 
 **Q: My test imports `nnx` but picks up the wrong version.**
 
-If you have a sibling editable install (e.g., `ml-lab`) that also installs `nnx`, it may shadow your current checkout. Always verify the install path as above and reinstall if needed:
+If you have a sibling editable install (e.g., `ml-lab`) that also installs `nnx`, it may shadow your current checkout. Always verify the install path as above and reinstall if needed (contributors / editable-checkout only):
 
 ```bash
 pip install -e .
