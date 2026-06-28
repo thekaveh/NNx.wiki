@@ -26,11 +26,11 @@ print(params.dims)  # [32, 64, 64, 4]
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `input_dim` | `int` | — | Dimension of the input feature vector. Must be > 0. |
-| `output_dim` | `int` | — | Dimension of the network's final output layer. Must be > 0. |
 | `dropout_prob` | `float` | — | Dropout probability applied after hidden layers. Must be in `[0.0, 1.0]`. |
 | `n_heads` | `Optional[int]` | `None` | Number of attention heads. Required and must be > 0 for `GraphAttNN`; see `NNTransformerParams` for the LM path. Omitted from `state()` when `None`. |
 | `activation` | `Optional[Activations]` | `Activations.LEAKY_RELU` | Hidden-layer activation function. `None` disables activation between hidden layers. |
+| `input_dim` | `int` | — | Dimension of the input feature vector. Must be > 0. |
+| `output_dim` | `int` | — | Dimension of the network's final output layer. Must be > 0. |
 | `hidden_dims` | `Optional[list[int]]` | `None` | Intermediate layer sizes. `None` means a single linear (input→output) with no hidden layer. All values must be > 0. |
 | `_dims` | `Optional[list[int]]` | *(computed)* | Internal: resolved `[input_dim, *hidden_dims, output_dim]`, set by `__post_init__`. Not an init parameter; access via `params.dims`. |
 
@@ -97,8 +97,8 @@ params = NNTrainParams(
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `n_epochs` | `int` | — | Total training epochs. Must be ≥ 1. |
-| `optim` | `NNOptimParams` | Adam, lr=0.01, wd=5e-5, β=(0.9,0.999) | Optimizer configuration. |
 | `scheduler` | `NNSchedulerParams` | ReduceLROnPlateau, patience=8, cooldown=2, factor=0.95, threshold=1e-3, min_lr=1e-7 | LR scheduler configuration. |
+| `optim` | `NNOptimParams` | Adam, lr=0.01, wd=5e-5, β=(0.9,0.999) | Optimizer configuration. |
 | `seed` | `Optional[int]` | `None` | When set, calls `nnx.set_seed(seed)` at `train()` entry to pin Python/NumPy/torch/cuDNN RNGs. Omitted from `state()` when `None`. |
 | `save_phase_checkpoints` | `bool` | `True` | When `True`, saves FIRST / Q1 / Q2 / Q3 phase checkpoints in addition to LAST and BEST. Set `False` for tiny experiments or very large models. Omitted from `state()` when `True`. |
 | `train_loader` | `Optional[DataLoader]` | `None` | Training data loader. Runtime-only (not serialized). Can be set later via `params.with_train_loader(loader)`. |

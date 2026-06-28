@@ -61,7 +61,7 @@ Fields inherited from `NNParams` are listed first; transformer-specific fields f
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `vocab_size` | `int` | — | Vocabulary size. Must be > 0. Sets the embedding table and (when `tie_embeddings=True`) the output projection. |
-| `n_layers` | `int` | — | Number of transformer decoder blocks. Must be > 0. `n_layers=0` builds a degenerate embed→norm→head with no attention. |
+| `n_layers` | `int` | — | Number of transformer decoder blocks. Must be > 0. `n_layers=0` is rejected by `__post_init__` (it would yield an embed→norm→head with no attention layers). |
 | `d_model` | `int` | — | Model dimension (embedding size). Must be > 0 **and** divisible by `n_heads`. `d_model=0` would yield `head_dim=0` — rejected before the divisibility check. |
 | `max_seq_len` | `int` | — | Maximum context length in tokens. Must be > 0. Sets the RoPE frequency table and the KV-cache buffer size. |
 | `ffn_mult` | `int` | `4` | FFN hidden width = `d_model × ffn_mult`. Must be > 0. Omitted from `state()` when `4`. |
