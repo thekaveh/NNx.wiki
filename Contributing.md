@@ -84,6 +84,14 @@ The end-to-end release flow:
 2. A maintainer merges the Release PR when ready to ship. That merge pushes a `v*` tag.
 3. The tag push fires `release.yml`: full test matrix → build → OIDC-trusted publish to PyPI → `verify-published` confirms `pip install thekaveh-nnx==X.Y.Z` works from a clean venv.
 
+## Keeping the wiki in sync
+
+This wiki is a **self-contained mirror** of the repo — not a live render of it — so a public-API change does **not** update the wiki automatically. When you change observable behavior (a new or renamed symbol, a params field, an enum value, a signature, or an optional extra), update the matching wiki page in the same change set where you'd touch `docs/` and `README.md`.
+
+Each page begins with an HTML comment naming what it mirrors — e.g. `<!-- source: docs/concepts.md, src/nnx/... -->` — so you can find which page(s) a given source file feeds. The Reference pages (`[[Params-Reference-Core]]`, `[[Enums-Reference]]`, `[[Public-API-Surface]]`, …) are symbol/field-complete, so adding a public field or symbol means adding its row there too.
+
+The wiki lives in a **separate repository** (`https://github.com/thekaveh/NNx.wiki.git`, branch `master`); there is no GitHub API for wiki page content, so clone that repo, edit the markdown, and push directly. (By contrast, the published docs site at <https://thekaveh.github.io/NNx/> *is* generated from `docs/` automatically on every merge to `main`.)
+
 ## License
 
 By contributing you agree that your contribution will be licensed under the [Apache License 2.0](https://github.com/thekaveh/NNx/blob/main/LICENSE).
