@@ -1,11 +1,13 @@
-<!-- source: docs/hub.md -->
+# HuggingFace Hub integration
 
-# HuggingFace Hub
+NNx ships first-class interop with the HuggingFace ecosystem:
 
-NNx ships first-class interop with the HuggingFace ecosystem via two independent mechanisms:
-
-1. **safetensors** as an opt-in checkpoint format on `NNCheckpoint` — safe (no arbitrary-code unpickling), mmap-friendly, and readable by ComfyUI / vLLM / AutoGPTQ / `transformers` tools.
-2. **`PyTorchModelHubMixin`** on `NNModel` — free `save_pretrained` / `push_to_hub` / `from_pretrained` for distributing models via the Hub.
+1. **safetensors** as an opt-in checkpoint format on `NNCheckpoint` —
+   safe (no arbitrary-code unpickling), mmap-friendly, and readable by
+   ComfyUI / vLLM / AutoGPTQ / `transformers` tools.
+2. **`PyTorchModelHubMixin`** on `NNModel` — free `save_pretrained` /
+   `push_to_hub` / `from_pretrained` for distributing models via the
+   Hub.
 
 Both paths require the `hub` extra:
 
@@ -13,23 +15,33 @@ Both paths require the `hub` extra:
 pip install "thekaveh-nnx[hub]"
 ```
 
-Without it, the rest of NNx keeps working — the integration is gated behind import-time guards. Calling any Hub method without the extra raises a clear `ImportError` pointing at this install line.
+Without it, the rest of NNx keeps working — the integration is gated
+behind import-time guards. Calling any Hub method without the extra
+raises a clear `ImportError` pointing back at this install line.
 
-## safetensors checkpoints
+## 1. safetensors checkpoints
 
-### When to use safetensors
+### 1.1. When to use it
 
 Use safetensors when **any** of the following is true:
 
-- You plan to publish weights to the Hub or share them outside your machine. Pickle checkpoints can execute arbitrary code on load; safetensors cannot.
-- You need to load weights into a non-Python tool (ComfyUI, vLLM, AutoGPTQ, `transformers`-aware loaders).
-- You care about mmap-based zero-copy loads — safetensors files are laid out so tensors can be mapped directly from disk.
+- You plan to publish weights to the Hub or share them with anyone
+  outside your machine. Pickle checkpoints can execute arbitrary code
+  on load (see the security note on `NNCheckpoint.from_file`);
+  safetensors cannot.
+- You need to load weights into a non-Python tool (ComfyUI, vLLM,
+  AutoGPTQ, `transformers`-aware loaders).
+- You care about mmap-based zero-copy loads — safetensors files are
+  laid out so the underlying tensors can be mapped directly from disk.
 
-Pickle remains the default and is the right choice for local-only training runs where the convenience of `torch.save`-ing the full checkpoint (preserving `OrderedDict` key order and `NNCheckpoint` identity) outweighs the security trade-off.
+Pickle remains the default and is the right choice for local-only
+training runs where the convenience of `torch.save`-ing the full
+dataclass (preserving the `OrderedDict` key order and the
+`NNCheckpoint` identity) outweighs the security trade-off.
 
-### Writing a safetensors checkpoint
+### 1.2. Writing a safetensors checkpoint
 
-`NNCheckpoint.to_file` accepts a `format` kwarg:
+`NNCheckpoint.to_file` takes a `format` kwarg:
 
 ```python
 from nnx import NNCheckpoint
@@ -47,30 +59,54 @@ ckpt.to_file("checkpoint.pt")                            # legacy default
 ckpt.to_file("checkpoint.safetensors", format="safetensors")
 ```
 
-`NNParams`, `NNModelParams`, and `NNIterationDataPoint` are JSON-serialized into the safetensors `metadata` dict (the format spec limits metadata to `str → str`). Net tensors are detached, made contiguous, and written through safetensors' `save_file`. Writes are atomic — staged at `<path>.tmp` then `os.replace`-d — matching the same interrupt-safety guarantee as the pickle path.
+`NNParams`, `NNModelParams`, and `NNIterationDataPoint` are
+JSON-serialized into the safetensors `metadata` dict (the format spec
+limits metadata to `str -> str`, so a JSON wrapper is the cleanest
+fit). The net's tensors are detached and made contiguous, then written
+through safetensors' standard `save_file`.
 
-### Reading a checkpoint of either format
+Writes are atomic — the file is staged at `<path>.tmp` and `os.replace`-d
+into place — matching the same KeyboardInterrupt-safety guarantee that
+the pickle path provides.
 
-`NNCheckpoint.from_file` auto-detects the format by sniffing the first few bytes:
+### 1.3. Reading a checkpoint of either format
 
-- Modern `torch.save` → ZIP container starting with `b"PK\x03\x04"`.
-- Legacy `torch.save` / bare pickle → `\x80` PROTO opcode.
-- safetensors → little-endian u64 header length followed by a JSON object (byte 8 = `{`).
+`NNCheckpoint.from_file` auto-detects which format the file was written
+in by sniffing the first few bytes:
+
+- Modern `torch.save` produces a ZIP container that starts with
+  `b"PK\x03\x04"`.
+- Legacy `torch.save` (with `_use_new_zipfile_serialization=False`)
+  and bare pickle files start with the `\x80` PROTO opcode.
+- safetensors files start with a little-endian u64 header length
+  followed by a JSON object — byte 8 is always `{`. (The u64's low
+  byte can legitimately be `0x80`, colliding with the pickle PROTO
+  opcode, so the loader positively identifies safetensors via byte 8
+  before the pickle sniff.)
+
+The same call works for both:
 
 ```python
 ckpt = NNCheckpoint.from_file("checkpoint.safetensors")  # or .pt
 model = NNModel.from_checkpoint(ckpt)
 ```
 
-## Publishing an NNModel to the Hub
+## 2. Publishing an NNModel to the Hub
 
-### When to use the Hub mixin
+### 2.1. When to use the Hub mixin
 
-Use `save_pretrained` / `push_to_hub` / `from_pretrained` for **distribution**: shipping a trained NNModel so others can `from_pretrained("you/your-model")` and run it. The flat on-disk layout (`model.safetensors` + `config.json` + `README.md`) is what the Hub expects.
+Use `save_pretrained` / `push_to_hub` / `from_pretrained` for
+**distribution**: shipping a trained NNModel so others can
+`from_pretrained("you/your-model")` and run it. The flat on-disk layout
+this writes (`model.safetensors` + `config.json` + `README.md`) is what
+the Hub expects, and it's what downstream tools probe for.
 
-Keep using `NNCheckpoint` for **local training state**: the `runs/<id>/checkpoints/` layout carries per-epoch IDPs, optimizer state sidecars, and `run.id`-keyed metadata that the Hub layout deliberately strips.
+Keep using `NNCheckpoint` for **local training state**: the
+`runs/<id>/checkpoints/` layout that NNx writes during training carries
+per-epoch IDPs, optimizer state sidecars, and run.id-keyed metadata
+that the Hub layout deliberately strips.
 
-### `save_pretrained` — save locally
+### 2.2. Save a model locally
 
 ```python
 from nnx import NNModel, NNParams, NNModelParams, Activations, Devices, Losses, Nets
@@ -91,20 +127,23 @@ model.save_pretrained("./my-model")
 This writes three files into `./my-model/`:
 
 - `model.safetensors` — `self.net.state_dict()` as safetensors.
-- `config.json` — `{"net_params": <state>, "params": <state>}`, using the same public `state()` form `NNRun` hashes for `run.id` grouping.
+- `config.json` — `{"net_params": <state>, "params": <state>}`, using
+  the same public `state()` form NNRun hashes for `run.id` grouping.
 - `README.md` — auto-generated model card from the mixin.
 
-### `from_pretrained` — load from a local directory
+### 2.3. Load from a local directory
 
 ```python
 from nnx import NNModel
-
 model = NNModel.from_pretrained("./my-model")
 ```
 
-`from_pretrained` reads `config.json`, rebuilds `NNParams` and `NNModelParams` via their public `from_state` constructors, then loads the safetensors weights into the freshly-built net. Bit-exact round-trip on tensors; `state()` form identical on the params.
+`from_pretrained` reads `config.json`, rebuilds `NNParams` and
+`NNModelParams` via their public `from_state` constructors, then loads
+the safetensors weights into the freshly-built `self.net`. Bit-exact
+round-trip on tensors; `state()` form identical on the params.
 
-### `push_to_hub` — publish to the Hub
+### 2.4. Publish to the Hub
 
 ```python
 # One-time login (writes a token to ~/.cache/huggingface/token):
@@ -113,32 +152,28 @@ model = NNModel.from_pretrained("./my-model")
 model.push_to_hub("your-user/your-model")
 ```
 
-The mixin handles repo creation, file upload, and commit. Everything `save_pretrained` writes locally is pushed.
+The mixin handles repo creation, file upload, and commit. Everything
+that `save_pretrained` writes locally is pushed.
 
-### `from_pretrained` — load from the Hub
+### 2.5. Load from the Hub
 
 ```python
 model = NNModel.from_pretrained("your-user/your-model")
 ```
 
-HuggingFace's cache directory is used transparently — repeat loads hit the local cache, not the network.
+Hugging Face's cache directory is used transparently — repeat loads
+hit the local cache, not the network.
 
-## What this does NOT do
+## 3. What this does NOT do
 
-- **`NNRun` is not Hub-published.** The Hub layout is per-model. To publish a full training run (idps.csv + run.yaml + every per-phase checkpoint), upload the `runs/<id>/` directory directly via `huggingface_hub.upload_folder`.
-- **Optimizer state is not in the Hub config.** `save_pretrained` writes only network weights; resuming optimizer state from a Hub-loaded model is not supported. Use `NNCheckpoint` for warm-resume workflows.
-- **The Hub mixin does not rewrite `NNModel`'s constructor.** It still takes `(net_params, params)` keyword args at `__init__` — the mixin is purely additive.
-
-## Reference
-
-| Symbol | Kind | Notes |
-|---|---|---|
-| `save_pretrained` | `NNModel` method | Write `model.safetensors` + `config.json` + `README.md` to a local directory. |
-| `push_to_hub` | `NNModel` method | Publish the same artifacts to the HuggingFace Hub. |
-| `from_pretrained` | `NNModel` classmethod | Load from local directory or Hub repo identifier. |
-| `safetensors` | Format | Via `NNCheckpoint.to_file(format="safetensors")`. Auto-detected on `from_file`. |
-
-## See also
-
-- [[Persistence-Runs-and-Checkpoints]] · [[Language-Modeling]] · [[GGUF-and-Ollama]]
-- [API reference](https://thekaveh.github.io/NNx/api/) · [source: `src/nnx/`](https://github.com/thekaveh/NNx/blob/main/src/nnx/)
+- **`NNRun` is not Hub-published.** The Hub layout is per-model, not
+  per-training-run. If you want to publish a full training run
+  (idps.csv + run.yaml + every per-phase checkpoint), upload the
+  `runs/<id>/` directory directly via `huggingface_hub.upload_folder`.
+- **Optimizer state is not in the Hub config.** `save_pretrained`
+  writes only the network weights; resuming optimizer state from a
+  Hub-loaded model isn't supported. Use `NNCheckpoint` for warm-resume
+  workflows.
+- **The Hub mixin doesn't rewrite `NNModel`'s constructor.** It still
+  takes `(net_params, params)` keyword args at `__init__` — the mixin
+  is purely additive. Existing code keeps working unchanged.

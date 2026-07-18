@@ -1,10 +1,8 @@
-<!-- source: docs/comparison.md -->
-
-# NNx vs Lightning / HF Transformers / fastai / Composer
+# NNx vs Lightning / HF / fastai / Composer
 
 An honest, scope-explicit comparison of NNx against the four closest PyTorch training/specialization toolkits, organized so users can pick the right tool for their actual need.
 
-## Quick decision matrix
+## 1. Quick decision matrix
 
 | If you need... | Reach for |
 |---|---|
@@ -13,13 +11,13 @@ An honest, scope-explicit comparison of NNx against the four closest PyTorch tra
 | Production-scale diffusion (SD, SDXL, ControlNet) | **HF diffusers** |
 | Algorithmic-methods benchmarking (SAM / BlurPool / SqueezeExcite) | **MosaicML Composer** |
 | Opinionated high-level API + tabular / vision / collab stacks | **fastai** |
-| GNN training/checkpoint integration | **NNx** (PyG-backed; NNx is the only toolkit treating GNNs as first-class) |
+| GNN training/checkpoint integration | **NNx** (PyG-backed but NNx is the only toolkit treating GNNs as first-class) |
 | Single-package breadth (graph + LM + diffusion + PEFT + surgery in one install) | **NNx** |
 | Content-addressed run reproducibility (`run.id` = md5 of config) | **NNx** |
 | Model surgery (Net2Net widen/deepen, low-rank, drop, embedding expansion) | **NNx** (no mainstream alternative) |
 | Tight notebook research loop on a single GPU | **NNx** or **fastai** |
 
-## Landscape map
+## 2. Landscape map
 
 | Competitor | Overlap axis with NNx | Where they're stronger | Where NNx is stronger |
 |---|---|---|---|
@@ -28,11 +26,11 @@ An honest, scope-explicit comparison of NNx against the four closest PyTorch tra
 | **fastai** | High-level opinionated training, notebook UX | Built-in tabular + vision + collab-filtering stacks, learn-rate finder, progressive resizing, nbdev integration, large teaching community | PyTorch-native (no fastai abstraction layer), graph + LM + diffusion + PEFT in one package, content-addressed runs |
 | **MosaicML Composer** | Algorithmic training methods + efficient training | BlurPool, SAM, SqueezeExcite, MixUp variants, more algorithmic recipes; production-scale benchmarks; distributed/sharded | Single-GPU notebook UX, broader specialization (PEFT + surgery + GNN + embeddings + LM in one), no Mosaic-cloud coupling |
 
-## Capability-axis comparison
+## 3. Capability-axis comparison
 
-Each row below documents what NNx ships today, the credible competitor on that axis, and the scope difference. No "NNx is better" claims — just what each tool covers.
+Each row: what NNx ships today, the credible competitor on that axis, and the scope difference. **No "NNx is better" claims — just what each tool covers.**
 
-### Training loop core
+### 3.1. Training loop core
 
 | Aspect | NNx | Lightning |
 |---|---|---|
@@ -41,7 +39,7 @@ Each row below documents what NNx ships today, the credible competitor on that a
 | Auto-resume | Content-addressed: `resume_from_run_id=run.id` + `resume_from_checkpoint="last"` | Manual checkpoint-by-epoch-number |
 | Custom step | `train_step_fn=...` kwarg | Subclass override |
 
-### Distributed / scale
+### 3.2. Distributed / scale
 
 | Aspect | NNx | Lightning + Accelerate |
 |---|---|---|
@@ -52,7 +50,7 @@ Each row below documents what NNx ships today, the credible competitor on that a
 
 If you need any of these, NNx is the wrong tool today.
 
-### PEFT methods
+### 3.3. PEFT methods
 
 | Method | NNx | HF PEFT |
 |---|---|---|
@@ -67,7 +65,7 @@ If you need any of these, NNx is the wrong tool today.
 | LoHA / LoKr / OFT / BOFT / VeRA | Not shipped | Yes |
 | `merge_lora` (bake adapter into base) | Not shipped | Yes |
 
-### LM / generation
+### 3.4. LM / generation
 
 | Aspect | NNx | HF `generate` |
 |---|---|---|
@@ -78,7 +76,7 @@ If you need any of these, NNx is the wrong tool today.
 | Constrained generation (vocab / regex / grammar) | Not shipped | Yes |
 | Streaming | Not shipped | Yes (`TextStreamer`) |
 
-### Diffusion
+### 3.5. Diffusion
 
 | Aspect | NNx | HF diffusers |
 |---|---|---|
@@ -87,9 +85,9 @@ If you need any of these, NNx is the wrong tool today.
 | Denoiser | `DiffusionMLP` only | UNet / DiT / etc. |
 | Stable Diffusion / SDXL / ControlNet | Not shipped | Yes |
 
-`nnx.diffusion` is teaching/research-scoped. For production diffusion, use HF diffusers.
+NNx's `nnx.diffusion` is teaching/research-scoped. For production, use HF diffusers.
 
-### GNN
+### 3.6. GNN
 
 | Aspect | NNx | PyG (raw) |
 |---|---|---|
@@ -100,7 +98,7 @@ If you need any of these, NNx is the wrong tool today.
 
 NNx's GNN value is the training-loop + checkpoint integration on top of PyG's primitives.
 
-### Model surgery
+### 3.7. Model surgery
 
 | Aspect | NNx | Anything else |
 |---|---|---|
@@ -109,9 +107,9 @@ NNx's GNN value is the training-loop + checkpoint integration on top of PyG's pr
 | `low_rank_factorize` (SVD truncation) | Yes | None |
 | `expand_embedding` | Yes | None |
 
-No mainstream alternative — `nnx.surgery` is unique.
+No mainstream alternative — NNx's `nnx.surgery` is unique.
 
-### Observability
+### 3.8. Observability
 
 | Aspect | NNx | Lightning loggers |
 |---|---|---|
@@ -120,7 +118,7 @@ No mainstream alternative — `nnx.surgery` is unique.
 | MLflow / Comet / Neptune / Aim | Not shipped | Yes |
 | Custom Logger API | Partial (Callback subclass) | Yes (Logger protocol) |
 
-### Hub / model sharing
+### 3.9. Hub / model sharing
 
 | Aspect | NNx | HF Hub ecosystem |
 |---|---|---|
@@ -130,16 +128,18 @@ No mainstream alternative — `nnx.surgery` is unique.
 
 NNx publishes to the same Hub HF uses; there's no separate NNx model zoo.
 
-### Training-loop diagnostics
+### 3.10. Training-loop diagnostics
 
 | Aspect | NNx | fastai | Lightning |
 |---|---|---|---|
 | LR finder | Yes (`nnx.lr_finder`, Smith 2017) | Yes (`Learner.lr_find`) | Not shipped (`tuner.lr_find` removed in 2.0) |
 | Per-layer gradient norms | Yes (`nnx.viz.gradient_flow`, Plotly bar chart) | Hook-based recipes | `track_grad_norm` callback |
 | `_repr_html_` for runs in Jupyter | Yes (`NNRun._repr_html_`) | Notebook-native | Not shipped |
-| PEP 561 `py.typed` marker | Yes | Not shipped | Yes |
+| PEP 561 `py.typed` marker | Yes (PR #32) | Not shipped | Yes |
 
-## When to use what
+NNx's recently-shipped diagnostics close the most visible UX gap vs fastai's notebook ergonomics.
+
+## 4. When to use what
 
 **Use NNx when** any combination of these matters:
 - You need graph neural networks alongside LM / diffusion / PEFT in the same project.
@@ -156,14 +156,8 @@ NNx publishes to the same Hub HF uses; there's no separate NNx model zoo.
 
 **Use Composer when** you need production-scale algorithmic-method benchmarking (BlurPool, SAM, SqueezeExcite) with sharded distributed.
 
-## Scope note
+## 5. Scope explicit
 
 This page documents NNx's *current* coverage as of `main`. The roadmap explicitly defers distributed training, `torch.compile` integration, Lightning-style strategy abstraction, and a Lightning-CLI equivalent. If you need any of those, NNx today is the wrong tool.
 
-NNx's planned near-term additions (QLoRA, beam search, more GNN nets, SWA / EMA / SAM, `merge_lora`) close the most visible gaps in PEFT, generation, and GNN — but do not address distributed. `nnx.lr_finder` and `nnx.viz.gradient_flow` have already shipped.
-
-## See also
-
-- [[Capabilities-at-a-Glance]] — one-line summary of every NNx subsystem
-- [[Status-and-Roadmap]] — alpha status and planned follow-ups
-- [Source: docs/comparison.md](https://github.com/thekaveh/NNx/blob/main/docs/comparison.md)
+NNx's planned near-term additions (QLoRA, beam search, more GNN nets, SWA / EMA / SAM, `merge_lora`) close the most visible gaps in §3.3 / §3.4 / §3.6 but do not address distributed. `nnx.lr_finder` and `nnx.viz.gradient_flow` already shipped — see §3.10.

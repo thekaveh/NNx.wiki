@@ -1,10 +1,8 @@
-<!-- source: docs/quickstart.md, README.md §3–§4 -->
-
 # Quickstart
 
-An end-to-end CPU example you can paste into a Python REPL or script. Trains a tiny feed-forward classifier on random data so you can verify your install and understand the core flow — data → model → train → use — in one screen of code.
+An end-to-end CPU example you can paste into a Python REPL. Trains a tiny feed-forward classifier on random data so you can verify the install in under five seconds.
 
-## Minimal example
+## 1. Minimal example
 
 ```python
 import torch
@@ -50,78 +48,48 @@ result = model.predict(X=X_val)
 print(f"predicted {len(result.classes)} samples")
 ```
 
-**What just happened:**
+## 2. Common variations
 
-- `NNParams` describes the network shape (input width, output classes, hidden layers, dropout, activation).
-- `NNModelParams` wires it to a loss function (`Losses.CROSS_ENTROPY`) and a device.
-- `NNModel` constructs the `FeedFwdNN` net from those params; `model.train()` runs the loop.
-- `NNTrainParams` carries the optimizer (`NNOptimParams`), scheduler (`NNSchedulerParams`), data loaders, epoch count, and seed.
-- `EarlyStopping` stops training if validation error doesn't improve for 5 epochs.
-- `run` is an `NNRun` with the iteration history; `runs/<run.id>/` on disk holds checkpoints and `idps.csv`.
-- `model.predict(X=...)` returns a `PredictResult` with `.logits` and `.classes`. The model is temporarily set to `eval()` mode and restored to `train()` afterward — calling `predict` mid-training is safe.
-
-## Common variations
-
-### GPU / Apple Silicon
+### 2.1. GPU / Apple Silicon
 
 ```python
 from nnx import Devices
 NNModelParams(net=Nets.FEED_FWD, device=Devices.get(), loss=Losses.CROSS_ENTROPY)
-# Devices.get() picks MPS (Apple) > CUDA > CPU automatically.
+# Devices.get() picks MPS > CUDA > CPU.
 ```
 
-### Mixed precision (CUDA only)
+### 2.2. Mixed precision (CUDA)
 
 ```python
-NNModelParams(..., mixed_precision=True)   # silently no-op on CPU and MPS
+NNModelParams(..., mixed_precision=True)   # silently no-op on CPU/MPS
 ```
 
-### Reproducibility
-
-Pin every random-number generator before constructing data, model, or loaders:
+### 2.3. Warm-resume training
 
 ```python
-from nnx import set_seed, dataloader_worker_init_fn
-
-set_seed(42)                                       # pins torch / numpy / Python / cuDNN
-loader = DataLoader(..., worker_init_fn=dataloader_worker_init_fn)
-NNTrainParams(seed=42, ...)                        # also pins inside train() at entry
-```
-
-`set_seed(42, strict=True)` additionally enables `torch.use_deterministic_algorithms(True)` for bit-for-bit identical results across runs on the same hardware (may raise on ops without a deterministic CUDA kernel). See [[Reproducibility-and-Diagnostics]].
-
-### Warm-resume training
-
-`NNTrainParams` accepts `resume_from_run_id` to continue a previous run from a checkpoint. Optimizer state (Adam momentum, SGD velocity) is preserved via a `.opt.pt` sidecar:
-
-```python
-# Round 1
+# Train round 1
 run = model.train(params=NNTrainParams(n_epochs=10, ...))
 
-# Round 2 — pick up from where the last run's LAST checkpoint left off.
-NNModel(net_params=..., params=...).train(params=NNTrainParams(
+# Train round 2 — pick up from where the last run's LAST checkpoint left off.
+model.train(params=NNTrainParams(
     n_epochs=10,
     resume_from_run_id=run.id,
-    resume_from_checkpoint="last",   # or "best" / "first" / "q1" / "q2" / "q3"
+    resume_from_checkpoint="last",   # or "best"
     ...
 ))
 ```
 
-See [[Persistence-Runs-and-Checkpoints]] for the full checkpoint layout.
-
-### Loading a finished run
+### 2.4. Loading a finished run
 
 ```python
 from nnx import NNRun, NNCheckpoint, Checkpoints, NNModel
 
-run  = NNRun.load(id="<md5>")                          # rehydrate idps + params from disk
+run  = NNRun.load(id="<md5>")                              # rehydrate idps + params
 ckpt = NNCheckpoint.load(run=run.id, type=Checkpoints.BEST)
 model = NNModel.from_checkpoint(checkpoint=ckpt)
 ```
 
-### Custom metrics
-
-Pass a dict of callables to `extra_metrics`; each receives `(y_true, y_pred)` arrays and must return a scalar:
+### 2.5. Custom metrics
 
 ```python
 from sklearn.metrics import roc_auc_score
@@ -133,46 +101,22 @@ NNTrainParams(
     },
 )
 # Every NNEvaluationDataPoint gets `.extra["roc_auc"]` populated.
-# Survives NNRun.load — the dict is stored in idps.csv.
 ```
 
-### Switching networks
+### 2.6. Silencing the progress bar (CI / non-TTY)
 
-Change the `Nets` value in `NNModelParams`; `NNModel` constructs the right network from the same `NNParams`:
-
-```python
-NNModelParams(net=Nets.GRAPH_CONV,  device=Devices.CPU, loss=Losses.CROSS_ENTROPY)
-NNModelParams(net=Nets.GRAPH_SAGE,  device=Devices.CPU, loss=Losses.CROSS_ENTROPY)
-NNModelParams(net=Nets.GRAPH_ATT,   device=Devices.CPU, loss=Losses.CROSS_ENTROPY)
-# For GRAPH_ATT, also pass n_heads= in NNParams.
-# Feed batches via NNGraphDataset (PyG NeighborLoader-backed).
-```
-
-See [[Networks]] for all available network types and their params.
-
-### Scheduler choices
-
-The default scheduler is `ReduceLROnPlateau`. Use `NNSchedulerParams.builder()` to switch to one of the five variants without hand-picking which fields belong to which kind:
-
-```python
-from nnx import NNSchedulerParams, Schedulers
-
-# Direct kwarg: all five required fields (min_lr, factor, patience, cooldown, threshold) must be supplied
-NNSchedulerParams(kind=Schedulers.COSINE_ANNEALING, T_max=100, min_lr=1e-7, factor=0.5, patience=10, cooldown=2, threshold=1e-3)
-
-# Or fluent builder (prevents invalid kind/field combinations)
-scheduler = NNSchedulerParams.builder().one_cycle(
-    max_lr=1e-3, total_steps=10_000,
-    min_lr=1e-7, factor=0.5, patience=10, cooldown=2, threshold=1e-3,
-).build()
-```
-
-Available kinds: `REDUCE_LR_ON_PLATEAU` (default), `STEP`, `COSINE_ANNEALING`, `ONE_CYCLE`, `LINEAR_WARMUP_DECAY`. See [[Fluent-Builders]] for the full builder API.
-
-### TensorBoard logging
+The training loop draws a tqdm progress bar by default. Set `NNX_TQDM_DISABLE=1` in the environment to silence it — useful in CI, in non-TTY contexts, and in test suites:
 
 ```bash
-pip install "thekaveh-nnx[tensorboard]"
+NNX_TQDM_DISABLE=1 python your_train_script.py
+```
+
+`NNX_TQDM_DISABLE` is read by both `NNModel.train()` and `Trainer.train()`. Any value of `1` / `true` / `yes` (case-insensitive) disables the bar; anything else leaves it enabled.
+
+### 2.7. TensorBoard
+
+```bash
+pip install thekaveh-nnx[tensorboard]
 ```
 
 ```python
@@ -180,9 +124,9 @@ from nnx import TensorBoardCallback
 model.train(params=..., callbacks=[TensorBoardCallback(log_dir="tb_logs")])
 ```
 
-### LR finder pre-flight
+### 2.8. LR finder pre-flight
 
-Run an exponential learning-rate sweep before a long training run. The sweep is non-destructive — model weights and `training` mode are snapshotted and restored on exit:
+Before a long training run, sweep learning rates exponentially and let the Smith-2017 steepest-descent heuristic pick a defensible `max_lr` for the real run. The sweep is non-destructive — model weights and the training-mode flag are snapshotted and restored on exit.
 
 ```python
 import torch.nn.functional as F
@@ -194,40 +138,36 @@ result = lr_finder(
     start_lr=1e-7, end_lr=10.0, num_iter=100,
 )
 print(f"Suggested max_lr: {result.suggested_lr:.2e}")
-result.figure.show()   # Plotly: loss vs log(LR) with the suggestion marked
+result.figure.show()  # Plotly: loss vs log(LR) with the suggestion marked
 
-# Plug into the real run:
+# Plug into the real training run:
 NNTrainParams(..., optim=NNOptimParams(name=Optims.ADAM, max_lr=result.suggested_lr, ...))
 ```
 
-### Silencing the progress bar (CI / non-TTY)
+See [Concepts → LR finder](Concepts.md#131-lr-finder) for the algorithm details and divergence early-exit behavior.
 
-```bash
-NNX_TQDM_DISABLE=1 python your_train_script.py
-```
+## 3. Beyond supervised classification
 
-Any value of `1` / `true` / `yes` (case-insensitive) disables the tqdm bar in both `NNModel.train()` and `Trainer.train()`.
+For tasks where loss isn't `loss_fn(net(X), Y)` — autoencoder reconstruction, VAE composite loss, link prediction with negative sampling, recommendation pairwise loss, diffusion noise prediction — pass `train_step_fn=` to `train()`. See [Concepts → Custom training paradigms](Concepts.md#6-custom-training-paradigms).
 
-## Beyond supervised classification
+The same hook underpins the four specialization-paradigm pointers below.
 
-When your loss is not `loss_fn(net(X), Y)` — autoencoder reconstruction, VAE composite loss, link prediction with negative sampling, diffusion noise prediction — pass a custom `train_step_fn` to `model.train()`. The rest of the loop (scheduler, callbacks, checkpoint cadence, val loop) stays the same. See [[Training-Loop-and-Callbacks]] and [[Training-Paradigms]] for details and factory functions that cover the common cases.
+### 3.1. Fine-tuning (transfer learning)
 
-## Reference
+Load external pretrained weights, freeze layers by glob pattern, and (optionally) train them at different learning rates. See [Concepts → Fine-tuning](Concepts.md#7-fine-tuning-transfer-learning) and `examples/06_finetune_with_layer_freezing.py`.
 
-| Symbol | Type | Where it lives |
-|---|---|---|
-| `NNModel` | class | `nnx` |
-| `NNParams` | frozen dataclass | `nnx` |
-| `NNModelParams` | frozen dataclass | `nnx` |
-| `NNTrainParams` | frozen dataclass | `nnx` |
-| `NNOptimParams` | frozen dataclass | `nnx` |
-| `NNSchedulerParams` | frozen dataclass | `nnx` |
-| `EarlyStopping` | Callback | `nnx` |
-| `predict` | method on `NNModel` | `NNModel.predict(X=...)` |
-| `resume_from_run_id` | field on `NNTrainParams` | `str` — md5 run id |
-| `extra_metrics` | field on `NNTrainParams` | `dict[str, Callable]` |
-| `set_seed` | function | `nnx` |
+### 3.2. Multi-optimizer training (GANs, actor-critic)
 
-## See also
+When per-batch updates need multiple optimizers (G + D for GANs, policy + value for actor-critic), use `nnx.trainer.Trainer` — accepts one `NNModel` and a dict of `NNOptimParams`, scoped via `NNParamGroupSpec` globs. See [Concepts → Multi-optimizer training](Concepts.md#8-multi-optimizer-training-gans-actor-critic) and `examples/09_gan_with_trainer.py`.
 
-- [[Installation]] · [[Core-Concepts-and-Architecture]] · [[Training-Loop-and-Callbacks]] · [[Persistence-Runs-and-Checkpoints]] · [[Reproducibility-and-Diagnostics]] · [[Fluent-Builders]] · [API reference](https://thekaveh.github.io/NNx/api/) · [examples/](https://github.com/thekaveh/NNx/blob/main/examples/)
+### 3.3. Diffusion (DDPM)
+
+For DDPM-style diffusion: `nnx.diffusion.{NoiseSchedulers, DiffusionMLP, diffusion_train_step_factory, sample}`. The training step is a `train_step_fn` on `NNModel.train()` — no Trainer, no new params dataclass. See [Concepts → Diffusion](Concepts.md#9-diffusion-ddpm) and `examples/08_diffusion_2d_mixture.py`.
+
+### 3.4. Training paradigms (KD, SimCLR, Mixup, CutMix)
+
+`nnx.paradigms.{kd, simclr, mixup, cutmix}_train_step_factory` return `train_step_fn`s for `NNModel.train()`. Knowledge distillation freezes the teacher and mixes soft/hard losses; SimCLR runs NT-Xent on paired-view batches; Mixup / CutMix interpolate samples within a batch. See [Concepts → Training paradigms](Concepts.md#10-training-paradigms) and `examples/10_knowledge_distillation.py`.
+
+### 3.5. Parameter-efficient fine-tuning (LoRA, DoRA, IA3, Prefix, Prompt, Adapters)
+
+`nnx.peft.{LoRALinear, apply_lora_to, save_lora_weights, load_lora_weights, AdapterLayer}` plus DoRA / IA3 / PrefixTuner / PromptTuner. LoRA wraps `nn.Linear` submodules with a frozen base + trainable low-rank residual; DoRA layers in a per-output magnitude vector; IA3 is a per-output scaling; PrefixTuner / PromptTuner attach learned prefixes to a frozen `TransformerNN`; `AdapterLayer` is a bottleneck residual the user inserts manually. See [Concepts → Parameter-efficient fine-tuning](Concepts.md#11-parameter-efficient-fine-tuning-lora-dora-ia3-prefix-prompt-adapters) and `examples/07_lora_finetuning.py`.
