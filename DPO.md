@@ -4,7 +4,7 @@
 Optimization objective from Rafailov et al. (2023) — a simpler
 alternative to PPO-based RLHF that fits in a single supervised-style
 training loop. Combined with `nnx.NNPreferenceDataset` and an
-`nnx.GenerativeNNModel` (the decoder-only LM path; see [`docs/lm.md`](Language-modeling.md)), DPO becomes a
+`nnx.GenerativeNNModel` (the decoder-only LM path; see [`docs/lm.md`](Language-modeling)), DPO becomes a
 drop-in `train_step_fn=` for the standard `NNModel.train(...)` call.
 
 ## 1. What DPO does
@@ -179,7 +179,7 @@ Specifically:
   isn't wired in for v1).
 - Mixed precision and gradient accumulation are explicitly **not**
   supported by the DPO step (the
-  paradigm finalize_step
+  [paradigm finalize_step](API-reference)
   contract raises rather than silently dropping these knobs).
 - No multi-GPU / multi-node sharding.
 

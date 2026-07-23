@@ -230,10 +230,10 @@ The decoder-only LM path covers:
   CPU; wider on longer contexts and GPU, within `max_seq_len`).
 - CPU-friendly TinyStories-class training (sub-30-min runs).
 - Onward integrations shipped post-LM: `Prefix-Tuner` / `Prompt-Tuner`
-  PEFT for frozen `TransformerNN` (see [Concepts §11](Concepts.md#11-parameter-efficient-fine-tuning-lora-dora-ia3-prefix-prompt-adapters)),
-  `dpo_train_step_factory` preference fine-tuning (see [`docs/dpo.md`](DPO.md)),
+  PEFT for frozen `TransformerNN` (see [Concepts §11](Concepts#11-parameter-efficient-fine-tuning-lora-dora-ia3-prefix-prompt-adapters)),
+  `dpo_train_step_factory` preference fine-tuning (see [`docs/dpo.md`](DPO)),
   and experimental NNx-tagged GGUF export for inspection or patched runtimes (see
-  [`docs/gguf.md`](Experimental-GGUF-export.md)).
+  [`docs/gguf.md`](Experimental-GGUF-export)).
 
 Out of scope:
 

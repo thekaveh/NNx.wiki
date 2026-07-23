@@ -6,14 +6,14 @@ Sections are ordered from most fundamental to most specialized. Read top-to-bott
 
 ## 1. Architecture
 
-NNx's public surface, internal orchestration, callback bus, and on-disk persistence are summarized in the architecture diagram. A standalone interactive copy lives at `architecture.html`; the same SVG appears in the [main README](Repository-Overview.md#11-architecture).
+NNx's public surface, internal orchestration, callback bus, and on-disk persistence are summarized in the architecture diagram. The same local asset is embedded in the main README.
 
 The diagram has eight layers, top-to-bottom:
 
 1. **User code + PyTorch** (slate) — the consumer surface.
 2. **`NNModel` / `Trainer`** (cyan) — the two public entry classes.
-3. **`train_step_fn` / `trainer_step_fn`** (orange bus) — the optional hook every specialization plugs into.
-4. **Specialization subpackages** (amber) — model-side: `nnx.finetune`, `nnx.peft` (LoRA / DoRA / IA3 / Prefix / Prompt / Adapters), `nnx.prune`, `nnx.surgery`, `nnx.quantize`; data + paradigm side: `nnx.diffusion`, `nnx.paradigms` (KD / feature-KD / SimCLR / Mixup / CutMix / MoE / I-JEPA / DPO / Born-Again), `nnx.trainer`; interop + downstream: `nnx.embeddings` (contrastive + FAISS), `nnx.interop` (safetensors + experimental GGUF), `nnx.generation` (LogitsProcessor chain), `nnx.viz` (model-internals viz). Hook-producing packages plug into the orange `train_step_fn` / `eval_step_fn` / `trainer_step_fn` surface from Layer 3, with shared finalization in `nnx._step_helpers`.
+3. **`train_step_fn` / `eval_step_fn` / `trainer_step_fn`** (orange bus) — the training-loop extension hooks.
+4. **Specialization subpackages** (amber) — `nnx.diffusion`, `nnx.paradigms`, `nnx.quantize`, and `nnx.embeddings` provide hook-compatible factories, with shared finalization in `nnx._step_helpers`. Model transforms (`nnx.finetune`, `nnx.peft`, `nnx.prune`, `nnx.surgery`), exchange formats (`nnx.interop`), inference utilities (`nnx.generation`), and diagnostics (`nnx.viz`) compose around the loop without claiming a hook relationship.
 5. **Training-loop internals** (emerald) — the epoch × batch dispatch, the inline NaN guard + grad-clip in `default_train_step`, `_step_scheduler` (Schedulers enum dispatch), `_save_checkpoints` (FIRST/Q1/Q2/Q3/LAST/BEST cadence). Note: the shared `finalize_step` helper lives under the **Specialization subpackages** layer (Layer 4, in `nnx._step_helpers`) and is invoked only from paradigm / diffusion step-fn factories — not from the supervised loop, which has its own inline NaN+clip path.
 6. **Callback bus** (orange) — `on_train_begin / on_epoch_begin / on_epoch_end / on_train_end`.
 7. **Callback listeners** (orange) — `EarlyStopping`, `LRMonitor`, `ModelCheckpoint`, `TensorBoardCallback`, `WandbCallback`.
@@ -86,9 +86,9 @@ opt = (
 
 Three more Builders shipped alongside the two above:
 
-- **`NNTransformerParams.builder()`** — LM-path config. Six fluent methods (`vocab`, `layers`, `ffn`, `context`, `dropout`, `tied_embeddings`) hide the dead parent-NNParams kwargs (`hidden_dims` / `activation` / `dropout_prob`) the transformer net doesn't read. `.layers(n, heads, d_model)` enforces `d_model % heads == 0` at call-time. Full walkthrough in [`docs/lm.md`](Language-modeling.md).
+- **`NNTransformerParams.builder()`** — LM-path config. Six fluent methods (`vocab`, `layers`, `ffn`, `context`, `dropout`, `tied_embeddings`) hide the dead parent-NNParams kwargs (`hidden_dims` / `activation` / `dropout_prob`) the transformer net doesn't read. `.layers(n, heads, d_model)` enforces `d_model % heads == 0` at call-time. Full walkthrough in [`docs/lm.md`](Language-modeling).
 - **`NNTrainerParams.builder()`** — composite, wraps the prior two. `.optimizer(name, NNOptimParams)` + `.scheduler(name, NNSchedulerParams)` register entries under user-chosen names; `.build()` enforces `schedulers.keys() ⊆ optims.keys()` with an actionable error. Used for the GAN-recipe pattern in §8.
-- **`LogitsChain.builder()`** — LM-decoding power-user surface. Chain `.repetition_penalty(p)` / `.top_k(k)` / `.top_p(p)` / `.temperature(t)` / `.custom(processor)` in any order; `.build()` sorts the standard processors into NNx's canonical order (`RepetitionPenalty → TopKFilter → TopPFilter → TemperatureScaling`; temperature deliberately last — see [`docs/lm.md` §5](Language-modeling.md)) with custom processors appended after. Pass the result via `GenerativeNNModel.generate(logits_chain=...)`. Full walkthrough in [`docs/lm.md`](Language-modeling.md).
+- **`LogitsChain.builder()`** — LM-decoding power-user surface. Chain `.repetition_penalty(p)` / `.top_k(k)` / `.top_p(p)` / `.temperature(t)` / `.custom(processor)` in any order; `.build()` sorts the standard processors into NNx's canonical order (`RepetitionPenalty → TopKFilter → TopPFilter → TemperatureScaling`; temperature deliberately last — see [`docs/lm.md` §5](Language-modeling)) with custom processors appended after. Pass the result via `GenerativeNNModel.generate(logits_chain=...)`. Full walkthrough in [`docs/lm.md`](Language-modeling).
 
 ## 3. Enums-as-factories
 
@@ -116,10 +116,11 @@ runs/<id>/
 ├── checkpoints/
 │   ├── first.pt      # NNCheckpoint at epoch 0
 │   ├── q1.pt q2.pt q3.pt   # at 1/4, 2/4, 3/4 of n_epochs
-│   ├── last.pt       # most recent epoch
-│   ├── last.pt.opt.pt    # optimizer state sidecar (warm-resume)
+│   ├── last.pt       # most recent committed epoch
+│   ├── last.pt.opt.<generation>.pt  # immutable matching training state
+│   ├── last.pt.opt.pt    # compatibility copy of the current bundle
 │   ├── best.pt       # lowest-error checkpoint so far
-│   └── best.pt.opt.pt
+│   └── best.pt.opt.<generation>.pt
 ```
 
 ### 4.1. The `runs/best` pointer
@@ -128,7 +129,11 @@ The `runs/best` symlink points at the lowest-error run across all runs in the di
 
 ### 4.2. Atomicity + incremental writes
 
-Every write inside `runs/<id>/` (`run.yaml`, `metadata.yaml`, `idps.csv`, every `*.pt`) goes through a tmp-then-rename atomic helper. A `KeyboardInterrupt` during a save leaves either the previous file or the new file at the destination — never a half-written file. Combined with the per-epoch save cadence, this means an interrupted run remains loadable: the last completed epoch's state is intact.
+Every write inside `runs/<id>/` (`run.yaml`, `metadata.yaml`, `idps.csv`, every `*.pt`) goes through a destination-local tmp-then-rename helper. A `KeyboardInterrupt` leaves either the previous file or the new file at a destination, never a half-written file. Each checkpoint names an immutable generation-addressed training-state sidecar, with the sidecar committed first and checkpoint committed last; an interrupted replacement therefore leaves the previous generation resumable instead of pairing new weights with stale optimizer state.
+
+The epoch transaction is history → LAST → phase/BEST → deferred callback checkpoints. If LAST fails, history rolls back to the preceding epoch. Once LAST commits, a later ancillary failure retains that history because the epoch is durable. `NNRun.load()` treats LAST as the commit marker, truncates any history newer than it after a process kill, and rejects an empty or corrupt LAST instead of erasing otherwise valid history.
+
+The versioned sidecar restores optimizer type and parameter topology/state, scheduler identity/state, mixed-precision scaler, completed epoch, Python and NumPy state, PyTorch CPU/CUDA/MPS state, and loader/sampler generators matched by stable seed identity. The fixed `.opt.pt` compatibility copy and legacy optimizer-only sidecars remain readable. Exact continuation requires `num_workers=0`; worker-local RNG state is outside the recoverable boundary.
 
 `NNCheckpoint` also carries an ordered tuple of versioned topology-transform recipes. It is empty for ordinary and legacy checkpoints. A lifecycle callback that replaces modules after training can declare the recipe needed to reproduce that topology; `NNModel.from_checkpoint()` replays recognized transforms before loading weights. Both pickle and safetensors preserve this metadata. Unknown transforms fail with a compatibility error instead of partially loading the wrong network.
 
@@ -186,19 +191,20 @@ The hook is one optional kwarg on `train()`. The rest of the loop (scheduler, ca
 
 The paradigm step-fn factories in `nnx.paradigms` (kd, feature_kd, simclr, mixup, cutmix, moe, jepa, dpo), `nnx.diffusion.diffusion_train_step_factory`, and `nnx.embeddings.text_contrastive_train_step_factory` all share an internal helper, `nnx._step_helpers.finalize_step`, that runs the NaN guard before backward and honors `ctx.grad_clip_norm`. AMP and gradient accumulation are not yet handled inside paradigm steps — `finalize_step` raises a clear `ValueError` if either is requested (rather than silently dropping them). The AMP rejection only fires when `ctx.scaler` is non-None, which on CPU it never is (the supervised path silently bypasses AMP on CPU/MPS regardless of `NNModelParams.mixed_precision`); the explicit error is the user-facing safety net for the CUDA path, where silent drop would actually matter.
 
-See `examples/05_custom_train_step_autoencoder.py` for an end-to-end autoencoder example.
+See [`examples/05_custom_train_step_autoencoder.py`](Examples) for an end-to-end autoencoder example.
 
 ### 6.2. Custom evaluation
 
 `NNModel.train(..., eval_step_fn=...)` accepts the validation-side equivalent of
-`train_step_fn`. The hook receives an `EvalStepContext` containing the model,
-batch, loss function, and epoch/batch indices, and returns one
-`NNEvaluationDataPoint` per validation batch. NNx aggregates those points and
-persists the result in `idp.val_edp`, including custom values in `extra`.
+`train_step_fn`. NNx calls it once per epoch under `torch.no_grad()`. The hook
+receives an `EvalStepContext` containing the model, complete `val_loader`,
+`extra_metrics`, and `epoch_idx`; it owns iteration and aggregation across the
+loader and returns one `NNEvaluationDataPoint` for the epoch. NNx persists that
+result in `idp.val_edp`, including custom values in `extra`.
 
 This supports regression and other non-classification validation without
 replacing the training loop. See
-`examples/26_custom_eval_step.py`.
+[`examples/26_custom_eval_step.py`](Examples).
 Standalone `evaluate()` and `predict()` still use the built-in supervised
 classification path; there is no `predict_fn` hook yet.
 
@@ -237,7 +243,7 @@ optim = NNOptimParams(
 
 Strict back-compat: `NNOptimParams` with `param_groups=None` (the default) produces exactly the same `state()` dict as before this field existed. Existing `run.id` hashes are unchanged.
 
-See `examples/06_finetune_with_layer_freezing.py` for the end-to-end recipe.
+See [`examples/06_finetune_with_layer_freezing.py`](Examples) for the end-to-end recipe.
 
 ## 8. Multi-optimizer training (GANs, actor-critic)
 
@@ -314,7 +320,7 @@ The Trainer writes the same `NNRun` + `NNCheckpoint` artifacts `NNModel.train()`
 
 Strict back-compat: `NNRun` built without a trainer (the standard `NNModel.train()` path) emits exactly the same `state()` as before — existing `run.id` hashes are unchanged.
 
-See `examples/09_gan_with_trainer.py` for a tiny GAN on a 1D mixture-of-Gaussians distribution. Warm-resume from trainer-mode checkpoints (multi-optim sidecars) is a planned follow-up.
+See [`examples/09_gan_with_trainer.py`](Examples) for a tiny GAN on a 1D mixture-of-Gaussians distribution. Warm-resume from trainer-mode checkpoints (multi-optim sidecars) is a planned follow-up.
 
 ## 9. Diffusion (DDPM)
 
@@ -359,7 +365,7 @@ samples = sample(model, schedule, shape=(256, 2))
 
 `sample(model, schedule, shape, device=, generator=)` runs `T` reverse steps under `torch.no_grad()` and returns generated samples. The optional `generator=` argument enables reproducible sampling — useful for notebook visualization.
 
-See `examples/08_diffusion_2d_mixture.py` for an end-to-end run on a 2D mixture of four Gaussians. After training, samples cluster around all four modes (~25% each).
+See [`examples/08_diffusion_2d_mixture.py`](Examples) for an end-to-end run on a 2D mixture of four Gaussians. After training, samples cluster around all four modes (~25% each).
 
 ## 10. Training paradigms
 
@@ -382,11 +388,11 @@ from nnx import (
 
 §§10.1–10.3 below cover the four foundational paradigms (KD, SimCLR, Mixup, CutMix). The newer additions are documented in dedicated pages or under §15 (DPO ties into the LM path):
 
-- **Feature-KD** — extends `kd_train_step_factory` with an MSE term between named teacher/student intermediate activations; full signature in [API §14](API-Reference.md).
+- **Feature-KD** — extends `kd_train_step_factory` with an MSE term between named teacher/student intermediate activations; full signature in [API §14](API-reference).
 - **MoE** — `MoELinear` drop-in for `nn.Linear` + `moe_train_step_factory` (sums per-layer `last_aux_loss` into the main loss as a Switch-style load-balancing penalty); demo in `examples/14_moe_classifier.py`.
-- **I-JEPA** — masked-patch → latent-prediction against an EMA target encoder; full walkthrough in [`docs/jepa.md`](I-JEPA.md).
-- **DPO** — preference-pair fine-tuning against a frozen reference policy; see §15 and [`docs/dpo.md`](DPO.md).
-- **Born-Again** — `born_again_train(...)` iterates self-distillation across G generations; see [API §14](API-Reference.md).
+- **I-JEPA** — masked-patch → latent-prediction against an EMA target encoder; full walkthrough in [`docs/jepa.md`](I-JEPA).
+- **DPO** — preference-pair fine-tuning against a frozen reference policy; see §15 and [`docs/dpo.md`](DPO).
+- **Born-Again** — `born_again_train(...)` iterates self-distillation across G generations; see [API §14](API-reference).
 
 ### 10.1. Knowledge distillation
 
@@ -422,11 +428,11 @@ model.train(params=..., train_step_fn=mixup)
 
 `λ ~ Beta(α, α)` is the mixing coefficient. The loss is `λ · L(f(x'), y_a) + (1-λ) · L(f(x'), y_b)`. The reported `accuracy` is the λ-weighted correctness (so `accuracy + error == 1`), useful as a signal for `EarlyStopping` / `ReduceLROnPlateau`. CutMix raises on lower-rank input — its spatial cut isn't well-defined without H and W.
 
-See `examples/10_knowledge_distillation.py` for a teacher→student distillation flow on a tabular toy task; the same factory-plus-train_step pattern applies to the other three.
+See [`examples/10_knowledge_distillation.py`](Examples) for a teacher→student distillation flow on a tabular toy task; the same factory-plus-train_step pattern applies to the other three.
 
 ## 11. Parameter-efficient fine-tuning (LoRA, DoRA, IA3, Prefix, Prompt, Adapters)
 
-When a pretrained model is too large to fine-tune in full, PEFT keeps the original weights frozen and trains a small set of new parameters instead. `nnx.peft` ships six adapters covering the full spectrum from rank-decomposed residuals (LoRA) down to a single per-output scaling vector (IA3). §§11.1–11.2 walk through LoRA and `AdapterLayer` in detail; the others share the same wrap-and-freeze idiom — see [API §9](API-Reference.md) for full signatures.
+When a pretrained model is too large to fine-tune in full, PEFT keeps the original weights frozen and trains a small set of new parameters instead. `nnx.peft` ships six adapters covering the full spectrum from rank-decomposed residuals (LoRA) down to a single per-output scaling vector (IA3). §§11.1–11.2 walk through LoRA and `AdapterLayer` in detail; the others share the same wrap-and-freeze idiom — see [API §9](API-reference) for full signatures.
 
 - **DoRA** (`DoRALinear` / `apply_dora_to`) — subclass of `LoRALinear` adding a trainable per-output-row `magnitude` vector and recomposing the layer's weight as `W = magnitude · V / ||V||_c`. Often outperforms LoRA at the same rank with only `out_features` extra params. Save/load shares `save_lora_weights` for the `lora_A`/`lora_B` matrices; the `magnitude` parameter rides along via the full `state_dict()` round-trip.
 - **IA3** (`IA3Linear` / `apply_ia3_to`) — the smallest adapter in the family: a single learned per-output-dim scaling vector applied to a frozen `nn.Linear`'s output. Dedicated `save_ia3_weights` / `load_ia3_weights` persist only the scaling tensor.
@@ -487,7 +493,7 @@ class AdaptedNet(nn.Module):
         return x
 ```
 
-See `examples/07_lora_finetuning.py` for an end-to-end LoRA flow that explicitly verifies every base parameter is bit-exactly unchanged across the fine-tuning run.
+See [`examples/07_lora_finetuning.py`](Examples) for an end-to-end LoRA flow that explicitly verifies every base parameter is bit-exactly unchanged across the fine-tuning run.
 
 ## 12. Model-internals visualization
 
@@ -536,7 +542,7 @@ NNTrainParams(seed=42, ...)                  # pins again inside train()
 
 ### 13.1. LR finder
 
-Before a long training run, run `nnx.lr_finder` to pick a defensible `max_lr` for a one-cycle scheduler. The sweep is non-destructive — model weights are snapshotted and restored on exit — so you can call it as a pre-flight check inside the same script that trains for real.
+Before a long training run, run `nnx.lr_finder` to pick a defensible `max_lr` for a one-cycle scheduler. The sweep is non-destructive: model state, every submodule's train/eval mode, loader generators, and Python/NumPy/PyTorch RNG streams are restored on exit, so the real run starts as though the sweep never happened.
 
 ```python
 from nnx import lr_finder
@@ -555,7 +561,7 @@ result.figure.show()
 
 ### 13.2. Non-destructive contract for inference and inspection helpers
 
-`lr_finder` isn't the only helper that snapshots and restores caller state. Ten NNx call sites share the same non-destructive contract — nine put the underlying `nn.Module` into `eval()` mode (needed for correct BatchNorm / Dropout semantics) for the duration of the call, while `lr_finder` forces `train()` for its sweep; all ten restore `model.training` to whatever it was on entry. The restore runs inside a `try/finally`, so the contract holds even when the body raises mid-call:
+`lr_finder` isn't the only helper that snapshots and restores caller state. Ten NNx call sites share the same non-destructive contract: nine put the underlying `nn.Module` into `eval()` mode for the duration of the call, while `lr_finder` forces `train()` for its sweep. All ten restore each module's original mode rather than flattening a mixed-mode tree to the root flag. Restoration runs inside `try/finally`, so the contract holds even when the body raises mid-call:
 
 - `nnx.lr_finder`
 - `NNModel.predict`, `NNModel.evaluate`
@@ -573,7 +579,7 @@ This means a common train → evaluate → train-more (or train → predict → 
 # First run
 run = model.train(params=NNTrainParams(n_epochs=10, ...))
 
-# Continue from LAST (preserves Adam momentum / SGD velocity via .opt.pt sidecar)
+# Continue from LAST (restores optimizer, scheduler, scaler, epoch, and RNG state)
 NNModel(net_params=..., params=...).train(params=NNTrainParams(
     n_epochs=10,
     resume_from_run_id=run.id,
@@ -582,7 +588,7 @@ NNModel(net_params=..., params=...).train(params=NNTrainParams(
 ))
 ```
 
-Checkpoints written before resume support (i.e., from runs that predate this feature) don't carry an `.opt.pt` sidecar — weights still load, but the optimizer starts fresh.
+Current checkpoints resume only when their generation-addressed sidecar matches the checkpoint's recorded generation and optimizer topology. Checkpoints written before resume support do not carry a versioned `.opt.pt` bundle; their weights still load, but optimizer, scheduler, scaler, epoch, and RNG state restart from configured defaults with a warning. If applying any resume state fails, NNx restores the model and all RNG streams before re-raising.
 
 ## 15. Generative language modeling (`TransformerNN` + `GenerativeNNModel`)
 
@@ -613,8 +619,8 @@ alongside `NNModel` rather than replacing it:
 
 The LM path stays optional behind the `lm` extra (`pip install "thekaveh-nnx[lm]"` —
 pulls `tokenizers` + `datasets`); the rest of NNx works without it. See
-[`docs/lm.md`](Language-modeling.md) for the end-to-end walkthrough and
-`examples/11_tinystories_lm.py`
+[`docs/lm.md`](Language-modeling) for the end-to-end walkthrough and
+[`examples/11_tinystories_lm.py`](Examples)
 for a CPU-friendly TinyStories training run.
 
 Downstream of the LM path, four follow-ons compose on top of it:
@@ -622,7 +628,7 @@ Downstream of the LM path, four follow-ons compose on top of it:
 - **PEFT for transformers** — `PrefixTuner` / `PromptTuner` (see §11)
   attach learned key/value or input-embedding prefixes to a frozen
   `TransformerNN` for parameter-efficient adaptation.
-- **DPO** — `dpo_train_step_factory` (see [`docs/dpo.md`](DPO.md))
+- **DPO** — `dpo_train_step_factory` (see [`docs/dpo.md`](DPO))
   fine-tunes a `TransformerNN` against `(prompt, chosen, rejected)`
   preference triples via the Rafailov et al. 2023 chosen-vs-rejected
   log-ratio objective, no reward modeling or RL.
@@ -632,18 +638,18 @@ Downstream of the LM path, four follow-ons compose on top of it:
   do not implement this architecture, so the artifact is for inspection or a
   runtime patched for NNx. `export_ollama_modelfile` only generates the adjacent
   bundle files; it does not make the architecture executable by stock Ollama.
-  See [`docs/gguf.md`](Experimental-GGUF-export.md).
+  See [`docs/gguf.md`](Experimental-GGUF-export).
 - **HuggingFace Hub publish** — via the `PyTorchModelHubMixin` integration
   on `NNModel` itself (any subclass inherits it). See
-  [`docs/hub.md`](HuggingFace-Hub.md).
+  [`docs/hub.md`](HuggingFace-Hub).
 
 ## 16. Tier-2 subpackage deep-dives
 
 Four Tier-2 subpackages are large enough to warrant a dedicated section but small enough that the canonical write-up lives elsewhere. This catalog is the pointer index — open the linked page for the full walkthrough.
 
-- **`nnx.quantize`** — PTQ INT8 weight-only (`quantize_int8(model)`) and QAT 8da4w (`qat_train_step_factory` + `QATLifecycleCallback`), both built on `torchao`. The PTQ path is one call, no calibration data, no retraining; the QAT path is a paradigm-style `TrainStepFn` factory that fake-quants during training and converts on commit. A converted `LAST` checkpoint records its `qat_config` and `groupsize`, so the ordinary `NNModel.from_checkpoint()` path reconstructs quantized inference without consumer-side prepare/convert calls. Legacy converted checkpoints without that recipe fail with a targeted migration error. Opt-in via `pip install thekaveh-nnx[quantize]`. See [API §12](API-Reference.md) for the full surface; `examples/12_quantize_int8.py` and `examples/15_qat_classifier.py` for end-to-end runs.
-- **`nnx.prune`** — `magnitude_prune` (mask-based unstructured, checkpoint-safe) and `semi_structured_24` (2:4 semi-structured via `torchao` for Ampere+ inference). The `bake=True` default keeps `state_dict` keys identical to the un-pruned net so pruned checkpoints load into stock code under `strict=True`. See [API §10](API-Reference.md); `examples/19_prune_mnist.py` ships an end-to-end magnitude-prune-and-fine-tune demo on MNIST.
-- **`nnx.surgery`** — `widen` / `deepen` (function-preserving Net2Net edits — Chen/Goodfellow/Shlens, ICLR 2016), `drop_layer`, `low_rank_factorize` (SVD truncation, exact at max rank), and `expand_embedding`. Every primitive returns a fresh `nn.Module` and composes with `NNModel.train()` for the "load checkpoint → surgery → refine" loop. Full walkthrough with before/after parameter-count tables in [`docs/surgery.md`](Model-surgery.md).
-- **`nnx.embeddings`** — the one RAG-adjacent surface NNx ships. `train_contrastive` reuses the existing NT-Xent machinery for domain-specific text embedders; `export_to_faiss` writes the trained model's outputs to a FAISS index (Flat / HNSW) that any retrieval framework (LangChain / LlamaIndex / Haystack / raw FAISS) can consume. The chunker, reranker, and vector-DB client are deliberately out of scope. See [`docs/embeddings.md`](Embeddings.md) for the full when-to-use guide; `examples/13_train_domain_embedder.py` is the runnable demo.
+- **`nnx.quantize`** — PTQ INT8 weight-only (`quantize_int8(model)`) and QAT 8da4w (`qat_train_step_factory` + `QATLifecycleCallback`), both built on `torchao`. The PTQ path is one call, no calibration data, no retraining; the QAT path is a paradigm-style `TrainStepFn` factory that fake-quants during training and converts on commit. A converted `LAST` checkpoint records its `qat_config` and `groupsize`, so the ordinary `NNModel.from_checkpoint()` path reconstructs quantized inference without consumer-side prepare/convert calls. Legacy converted checkpoints without that recipe fail with a targeted migration error. Opt-in via `pip install thekaveh-nnx[quantize]`. See [API §12](API-reference) for the full surface; `examples/12_quantize_int8.py` and `examples/15_qat_classifier.py` for end-to-end runs.
+- **`nnx.prune`** — `magnitude_prune` (mask-based unstructured, checkpoint-safe) and `semi_structured_24` (2:4 semi-structured via `torchao` for Ampere+ inference). The `bake=True` default keeps `state_dict` keys identical to the un-pruned net so pruned checkpoints load into stock code under `strict=True`. See [API §10](API-reference); `examples/19_prune_synthetic_classifier.py` ships an end-to-end magnitude-prune-and-fine-tune demo on synthetic classification data.
+- **`nnx.surgery`** — `widen` / `deepen` (function-preserving Net2Net edits — Chen/Goodfellow/Shlens, ICLR 2016), `drop_layer`, `low_rank_factorize` (SVD truncation, exact at max rank), and `expand_embedding`. Every primitive returns a fresh `nn.Module` and composes with `NNModel.train()` for the "load checkpoint → surgery → refine" loop. Full walkthrough with before/after parameter-count tables in [`docs/surgery.md`](Model-surgery).
+- **`nnx.embeddings`** — the one RAG-adjacent surface NNx ships. `train_contrastive` reuses the existing NT-Xent machinery for domain-specific text embedders; `export_to_faiss` writes the trained model's outputs to a FAISS index (Flat / HNSW) that any retrieval framework (LangChain / LlamaIndex / Haystack / raw FAISS) can consume. The chunker, reranker, and vector-DB client are deliberately out of scope. See [`docs/embeddings.md`](Embeddings) for the full when-to-use guide; `examples/13_train_domain_embedder.py` is the runnable demo.
 
-`nnx.generation` (LogitsProcessor chain) is documented inline in §15 since its raison d'être is `GenerativeNNModel.generate(...)`. `nnx.interop` (safetensors + experimental NNx-tagged GGUF) is documented under §15 and on [`docs/gguf.md`](Experimental-GGUF-export.md) / [`docs/hub.md`](HuggingFace-Hub.md). `nnx.viz` is in §12 above.
+`nnx.generation` (LogitsProcessor chain) is documented inline in §15 since its raison d'être is `GenerativeNNModel.generate(...)`. `nnx.interop` owns experimental NNx-tagged GGUF and Ollama bundle generation; safetensors belongs to `NNCheckpoint`, embeddings export, and Hub integration. See [`docs/gguf.md`](Experimental-GGUF-export) and [`docs/hub.md`](HuggingFace-Hub). `nnx.viz` is in §12 above.

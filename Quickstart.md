@@ -79,6 +79,11 @@ model.train(params=NNTrainParams(
 ))
 ```
 
+Resume validates the checkpoint's optimizer topology and matching immutable
+training-state generation before applying it. It restores scheduler/scaler,
+completed epoch, loader generators, and Python/NumPy/PyTorch CPU/CUDA/MPS RNG
+state; use `num_workers=0` when exact continuation matters.
+
 ### 2.4. Loading a finished run
 
 ```python
@@ -126,7 +131,7 @@ model.train(params=..., callbacks=[TensorBoardCallback(log_dir="tb_logs")])
 
 ### 2.8. LR finder pre-flight
 
-Before a long training run, sweep learning rates exponentially and let the Smith-2017 steepest-descent heuristic pick a defensible `max_lr` for the real run. The sweep is non-destructive — model weights and the training-mode flag are snapshotted and restored on exit.
+Before a long training run, sweep learning rates exponentially and let the Smith-2017 steepest-descent heuristic pick a defensible `max_lr` for the real run. The sweep is non-destructive: model state, mixed per-module modes, loader generators, and Python/NumPy/PyTorch RNG streams are restored on exit.
 
 ```python
 import torch.nn.functional as F
@@ -144,30 +149,30 @@ result.figure.show()  # Plotly: loss vs log(LR) with the suggestion marked
 NNTrainParams(..., optim=NNOptimParams(name=Optims.ADAM, max_lr=result.suggested_lr, ...))
 ```
 
-See [Concepts → LR finder](Concepts.md#131-lr-finder) for the algorithm details and divergence early-exit behavior.
+See [Concepts → LR finder](Concepts#131-lr-finder) for the algorithm details and divergence early-exit behavior.
 
 ## 3. Beyond supervised classification
 
-For tasks where loss isn't `loss_fn(net(X), Y)` — autoencoder reconstruction, VAE composite loss, link prediction with negative sampling, recommendation pairwise loss, diffusion noise prediction — pass `train_step_fn=` to `train()`. See [Concepts → Custom training paradigms](Concepts.md#6-custom-training-paradigms).
+For tasks where loss isn't `loss_fn(net(X), Y)` — autoencoder reconstruction, VAE composite loss, link prediction with negative sampling, recommendation pairwise loss, diffusion noise prediction — pass `train_step_fn=` to `train()`. See [Concepts → Custom training paradigms](Concepts#6-custom-training-paradigms).
 
 The same hook underpins the four specialization-paradigm pointers below.
 
 ### 3.1. Fine-tuning (transfer learning)
 
-Load external pretrained weights, freeze layers by glob pattern, and (optionally) train them at different learning rates. See [Concepts → Fine-tuning](Concepts.md#7-fine-tuning-transfer-learning) and `examples/06_finetune_with_layer_freezing.py`.
+Load external pretrained weights, freeze layers by glob pattern, and (optionally) train them at different learning rates. See [Concepts → Fine-tuning](Concepts#7-fine-tuning-transfer-learning) and [`examples/06_finetune_with_layer_freezing.py`](Examples).
 
 ### 3.2. Multi-optimizer training (GANs, actor-critic)
 
-When per-batch updates need multiple optimizers (G + D for GANs, policy + value for actor-critic), use `nnx.trainer.Trainer` — accepts one `NNModel` and a dict of `NNOptimParams`, scoped via `NNParamGroupSpec` globs. See [Concepts → Multi-optimizer training](Concepts.md#8-multi-optimizer-training-gans-actor-critic) and `examples/09_gan_with_trainer.py`.
+When per-batch updates need multiple optimizers (G + D for GANs, policy + value for actor-critic), use `nnx.trainer.Trainer` — accepts one `NNModel` and a dict of `NNOptimParams`, scoped via `NNParamGroupSpec` globs. See [Concepts → Multi-optimizer training](Concepts#8-multi-optimizer-training-gans-actor-critic) and [`examples/09_gan_with_trainer.py`](Examples).
 
 ### 3.3. Diffusion (DDPM)
 
-For DDPM-style diffusion: `nnx.diffusion.{NoiseSchedulers, DiffusionMLP, diffusion_train_step_factory, sample}`. The training step is a `train_step_fn` on `NNModel.train()` — no Trainer, no new params dataclass. See [Concepts → Diffusion](Concepts.md#9-diffusion-ddpm) and `examples/08_diffusion_2d_mixture.py`.
+For DDPM-style diffusion: `nnx.diffusion.{NoiseSchedulers, DiffusionMLP, diffusion_train_step_factory, sample}`. The training step is a `train_step_fn` on `NNModel.train()` — no Trainer, no new params dataclass. See [Concepts → Diffusion](Concepts#9-diffusion-ddpm) and [`examples/08_diffusion_2d_mixture.py`](Examples).
 
 ### 3.4. Training paradigms (KD, SimCLR, Mixup, CutMix)
 
-`nnx.paradigms.{kd, simclr, mixup, cutmix}_train_step_factory` return `train_step_fn`s for `NNModel.train()`. Knowledge distillation freezes the teacher and mixes soft/hard losses; SimCLR runs NT-Xent on paired-view batches; Mixup / CutMix interpolate samples within a batch. See [Concepts → Training paradigms](Concepts.md#10-training-paradigms) and `examples/10_knowledge_distillation.py`.
+`nnx.paradigms.{kd, simclr, mixup, cutmix}_train_step_factory` return `train_step_fn`s for `NNModel.train()`. Knowledge distillation freezes the teacher and mixes soft/hard losses; SimCLR runs NT-Xent on paired-view batches; Mixup / CutMix interpolate samples within a batch. See [Concepts → Training paradigms](Concepts#10-training-paradigms) and [`examples/10_knowledge_distillation.py`](Examples).
 
 ### 3.5. Parameter-efficient fine-tuning (LoRA, DoRA, IA3, Prefix, Prompt, Adapters)
 
-`nnx.peft.{LoRALinear, apply_lora_to, save_lora_weights, load_lora_weights, AdapterLayer}` plus DoRA / IA3 / PrefixTuner / PromptTuner. LoRA wraps `nn.Linear` submodules with a frozen base + trainable low-rank residual; DoRA layers in a per-output magnitude vector; IA3 is a per-output scaling; PrefixTuner / PromptTuner attach learned prefixes to a frozen `TransformerNN`; `AdapterLayer` is a bottleneck residual the user inserts manually. See [Concepts → Parameter-efficient fine-tuning](Concepts.md#11-parameter-efficient-fine-tuning-lora-dora-ia3-prefix-prompt-adapters) and `examples/07_lora_finetuning.py`.
+`nnx.peft.{LoRALinear, apply_lora_to, save_lora_weights, load_lora_weights, AdapterLayer}` plus DoRA / IA3 / PrefixTuner / PromptTuner. LoRA wraps `nn.Linear` submodules with a frozen base + trainable low-rank residual; DoRA layers in a per-output magnitude vector; IA3 is a per-output scaling; PrefixTuner / PromptTuner attach learned prefixes to a frozen `TransformerNN`; `AdapterLayer` is a bottleneck residual the user inserts manually. See [Concepts → Parameter-efficient fine-tuning](Concepts#11-parameter-efficient-fine-tuning-lora-dora-ia3-prefix-prompt-adapters) and [`examples/07_lora_finetuning.py`](Examples).

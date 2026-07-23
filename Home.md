@@ -9,8 +9,8 @@ If you've ever found yourself rewriting the same training loop, the same checkpo
 ### 1.1. Core capabilities
 
 - **Generic training loop** — callbacks, early stopping, schedulers, AMP, gradient clipping, gradient accumulation, and seeded reproducibility.
-- **Content-addressed checkpoint management** — FIRST / Q1 / Q2 / Q3 / LAST / BEST tags and a `runs/best` symlink that always points at your lowest-error run (lowest-loss for paradigm runs without a supervised error).
-- **Warm-resume training** — load weights AND optimizer state from any saved checkpoint.
+- **Content-addressed checkpoint management** — FIRST / Q1 / Q2 / Q3 / LAST / BEST tags, ordered history → LAST → ancillary commits, and a `runs/best` pointer that advances only after the final durable save.
+- **Warm-resume training** — restore model, validated optimizer topology, scheduler, scaler, completed epoch, loader generators, and Python/NumPy/PyTorch CPU/CUDA/MPS RNG state from a matching generation-addressed sidecar.
 - **Custom metrics injection** — plug in any `callable(Y_true, Y_pred) -> float` via `NNTrainParams.extra_metrics`.
 - **TensorBoard and Weights & Biases callbacks** — opt-in via extras.
 - **ONNX export** — `NNModel.to_onnx(path, example_input)` with a single method call. Defaults to the legacy `torch.onnx.export` path (no extra deps); pass `dynamo=True` (with `thekaveh-nnx[onnx-dynamo]` installed) to use PyTorch's newer `torch.export`-based exporter.
@@ -27,40 +27,43 @@ If you've ever found yourself rewriting the same training loop, the same checkpo
 - **Training paradigms** — knowledge distillation (Hinton + FitNets-style feature-KD), contrastive (SimCLR / NT-Xent), Mixup, CutMix, sparse top-k Mixture-of-Experts (`MoELinear` + Switch-style aux loss), I-JEPA self-supervised pretraining, DPO preference fine-tuning, Born-Again iterated self-distillation.
 - **Language modeling** — `TransformerNN` (decoder-only: RMSNorm + RoPE + SwiGLU + KV-cache) + `NNTransformerParams` + `NNTokenizerParams` + `GenerativeNNModel.generate()` with greedy / top-k / top-p / repetition-penalty sampling.
 - **Embeddings + FAISS** — contrastive text-embedder training + FAISS index export for downstream RAG.
-- **Experimental GGUF export** — write and inspect an NNx-tagged `.gguf`, or prepare a bundle for a runtime patched to support the NNx architecture. Stock llama.cpp-derived runtimes do not load it.
+- **Experimental GGUF export** — write and inspect an NNx-tagged `.gguf`, or prepare a bundle for a runtime patched to support the NNx architecture. Stock llama.cpp, Ollama, and LM Studio do not implement `nnx_transformer`.
 - **HuggingFace Hub** — `save_pretrained` / `push_to_hub` / `from_pretrained` on `NNModel` via the `PyTorchModelHubMixin`, plus safetensors checkpoint format.
 - **Model-internals visualization** — `nnx.viz.summary` (torchinfo) + `weight_histogram` + `activation_map` + `attribute` (Captum) + `gradient_flow` (per-layer gradient-norm diagnostic) + `netron_export`.
-- **Training-loop diagnostics** — `nnx.lr_finder(model, train_loader, *, loss_fn, ...)` returns the Smith-2017 suggested one-cycle `max_lr` plus a Plotly figure; non-destructive (model state + training-mode restored on exit).
+- **Training-loop diagnostics** — `nnx.lr_finder(model, train_loader, *, loss_fn, ...)` returns the Smith-2017 suggested one-cycle `max_lr` plus a Plotly figure while restoring model state, mixed per-module modes, loader generators, and all global RNG streams.
 - **Type-checked downstream** — PEP 561 `py.typed` marker so consumers' `pyright` / `mypy` honor the public-surface annotations.
 
 ## 2. Where to next
 
 ### 2.1. Get running
 
-- [Quickstart](Quickstart.md) — five minutes to a trained model, paste-runnable.
+- [Quickstart](Quickstart) — five minutes to a trained model, paste-runnable.
 
 ### 2.2. Understand the design
 
-- [Concepts](Concepts.md) — what an `NNRun` is, where things land on disk, how the enum-as-factory pattern works, how the twelve specialization subpackages compose.
+- [Concepts](Concepts) — what an `NNRun` is, where things land on disk, how the enum-as-factory pattern works, how the twelve specialization subpackages compose.
 
 ### 2.3. Deep-dive guides
 
-- [Language modeling](Language-modeling.md) — train a tiny `TransformerNN` end-to-end (CPU-friendly).
-- [Direct Preference Optimization](DPO.md) — fine-tune an LM on `(prompt, chosen, rejected)` preference pairs.
-- [I-JEPA](I-JEPA.md) — masked-patch latent-prediction self-supervised pretraining.
-- [Model surgery](Model-surgery.md) — function-preserving Net2Net + low-rank + drop primitives.
-- [Embeddings + FAISS](Embeddings.md) — contrastive training + RAG-ready export.
-- [HuggingFace Hub](HuggingFace-Hub.md) — safetensors + Hub publish/load.
-- [Experimental GGUF export](Experimental-GGUF-export.md) — container inspection, quantization notes, and runtime limits.
-- [Comparison vs Lightning / HF / fastai / Composer](vs-Lightning-HF-fastai.md) — scope-explicit decision matrix for picking the right PyTorch training toolkit.
+- [Language modeling](Language-modeling) — train a tiny `TransformerNN` end-to-end (CPU-friendly).
+- [Direct Preference Optimization](DPO) — fine-tune an LM on `(prompt, chosen, rejected)` preference pairs.
+- [I-JEPA](I-JEPA) — masked-patch latent-prediction self-supervised pretraining.
+- [Model surgery](Model-surgery) — function-preserving Net2Net + low-rank + drop primitives.
+- [Embeddings + FAISS](Embeddings) — contrastive training + RAG-ready export.
+- [HuggingFace Hub](HuggingFace-Hub) — safetensors + Hub publish/load.
+- [Experimental GGUF export](Experimental-GGUF-export) — container inspection, quantization notes, and runtime limits.
+- [Comparison vs Lightning / HF / fastai / Composer](Framework-comparison) — scope-explicit decision matrix for picking the right PyTorch training toolkit.
+- [Architecture](Architecture) — package relationships plus exact callback and durable-commit ordering.
+- [External dependency contracts](External-dependency-contracts) — frozen integrations, release publication, and intentionally gated external checks.
 
 ### 2.4. Look things up
 
-- [API Reference](API-Reference.md) — auto-generated from docstrings (sections 1–20).
-- [Examples catalog](Examples.md) — annotated index of the runnable scripts under `examples/`.
-- [CONTRIBUTING](Contributing.md) — editable install, dev toolchain, PR workflow.
-- [CHANGELOG](Changelog.md) — user-visible changes per PR.
+- [API Reference](API-reference) — auto-generated from docstrings (sections 1–20).
+- [Examples catalog](Examples) — annotated index of the runnable scripts under `examples/`.
+- [CONTRIBUTING](Contributing) — editable install, dev toolchain, PR workflow.
+- [Security policy](Security-Policy) — supported versions and private reporting instructions.
+- [CHANGELOG](Changelog) — user-visible changes per PR.
 
 ## 3. Status
 
-Alpha. API is stable for the existing `thekaveh/ml` notebook consumer; pre-1.0 means we'll fix bugs (see [CHANGELOG](Changelog.md)) without renaming public APIs unless they're broken in ways notebooks can't work around.
+Alpha. API is stable for the existing `thekaveh/ml` notebook consumer; pre-1.0 means we'll fix bugs (see [CHANGELOG](Changelog)) without renaming public APIs unless they're broken in ways notebooks can't work around.
