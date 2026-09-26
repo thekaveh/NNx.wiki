@@ -14,20 +14,21 @@
 - [8. I-JEPA](I-JEPA)
 - [9. Experimental GGUF export](Experimental-GGUF-export)
 - [10. DPO](DPO)
+- [11. Typed decisions](Typed-decisions)
 
 ## Reference
 
-- [11. API reference](API-reference)
-- [12. External dependency contracts](External-dependency-contracts)
-- [13. Framework comparison](Framework-comparison)
-- [14. Architecture](Architecture)
+- [12. API reference](API-reference)
+- [13. External dependency contracts](External-dependency-contracts)
+- [14. Framework comparison](Framework-comparison)
+- [15. Architecture](Architecture)
 
 ## Project
 
-- [15. Repository overview](Repository-Overview)
-- [16. Examples](Examples)
-- [17. Contributing](Contributing)
-- [18. Security policy](Security-Policy)
-- [19. Test import boundaries](Test-Import-Boundaries)
-- [20. Changelog](Changelog)
-- [21. License](License)
+- [16. Repository overview](Repository-Overview)
+- [17. Examples](Examples)
+- [18. Contributing](Contributing)
+- [19. Security policy](Security-Policy)
+- [20. Test import boundaries](Test-Import-Boundaries)
+- [21. Changelog](Changelog)
+- [22. License](License)
