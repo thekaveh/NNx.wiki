@@ -20,15 +20,16 @@
 
 - [12. API reference](API-reference)
 - [13. External dependency contracts](External-dependency-contracts)
-- [14. Framework comparison](Framework-comparison)
-- [15. Architecture](Architecture)
+- [14. Export conformance](Export-conformance)
+- [15. Framework comparison](Framework-comparison)
+- [16. Architecture](Architecture)
 
 ## Project
 
-- [16. Repository overview](Repository-Overview)
-- [17. Examples](Examples)
-- [18. Contributing](Contributing)
-- [19. Security policy](Security-Policy)
-- [20. Test import boundaries](Test-Import-Boundaries)
-- [21. Changelog](Changelog)
-- [22. License](License)
+- [17. Repository overview](Repository-Overview)
+- [18. Examples](Examples)
+- [19. Contributing](Contributing)
+- [20. Security policy](Security-Policy)
+- [21. Test import boundaries](Test-Import-Boundaries)
+- [22. Changelog](Changelog)
+- [23. License](License)
