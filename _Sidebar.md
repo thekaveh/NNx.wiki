@@ -33,3 +33,4 @@
 - [21. Test import boundaries](Test-Import-Boundaries)
 - [22. Changelog](Changelog)
 - [23. License](License)
+- [24. Decision-model pilot](Decision-model-pilot)
