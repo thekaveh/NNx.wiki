@@ -10,7 +10,7 @@ test passed its setup, call and teardown on the published profile at these exact
 sources; an import, a skip or an xfail never counts. Without a current report every
 cell reads *unverified*.
 
-**Evidence:** `99512f97a2953467` — sources `be2f35532d42` (git `705c7d8f969d`), profile linux / Python 3.12 / torch 2.13.0 / cpu.
+**Evidence:** `c46387e69dbc3e95` — sources `6892331aca32` (git `9fedcf501a02`), profile linux / Python 3.12 / torch 2.13.0 / cpu.
 
 ## Training controls
 
@@ -24,6 +24,7 @@ cell reads *unverified*.
 | TC-06 | FP16 automatic mixed precision + CUDA | cuda / fp16 / cuda | Trains through a GradScaler on CUDA. | **unverified** — The CPU runners cannot execute CUDA AMP and no test trains it on a real GPU; no claim without one. |  |
 | TC-07 | DDP + torch.compile | cpu / fp32 / core | Refused on every rank before any run starts. | **unsupported** — the negative test passes | `tests/test_ddp_adapter.py::test_preflight_refusals_fail_on_every_rank_before_any_run` |
 | TC-08 | DDP + HistoryJournal | cpu / fp32 / core | Refused on every rank before any run starts; DDP keeps the eager history. | **unsupported** — the negative test passes | `tests/test_ddp_adapter.py::test_preflight_refusals_fail_on_every_rank_before_any_run` |
+| TC-09 | DDP + budgeted search + experiment plans | cpu / fp32 / core | Refused on every rank of a multi-rank group before any study, factory call or run; a one-rank group behaves as no group. | **unsupported** — the negative test passes | `tests/test_ddp_adapter.py::test_single_process_entry_points_refuse_a_multi_rank_group`<br>`tests/test_ddp_adapter.py::test_single_process_entry_points_run_in_a_one_rank_group` |
 | EX-01 | synthetic classification example + end to end | cpu / fp32 / core | The example runs to completion as a subprocess. | **verified** — every listed test passed | `tests/test_examples_smoke.py::test_representative_examples_run_end_to_end[01_synthetic_classification.py]`<br>`tests/test_examples_smoke.py::test_bounded_example_helpers_execute[01_synthetic_classification.py-native_nll_workflow]` |
 | EX-05 | custom train step + autoencoder example | cpu / fp32 / core | The custom-step example runs to completion as a subprocess. | **verified** — every listed test passed | `tests/test_examples_smoke.py::test_representative_examples_run_end_to_end[05_custom_train_step_autoencoder.py]`<br>`tests/test_train_step_hook.py::test_autoencoder_style_step_trains_end_to_end` |
 | EX-26 | custom eval step + non-finite metric | cpu / fp32 / core | The custom-eval example runs, and its non-finite-metric helper asserts its refusal. | **verified** — every listed test passed | `tests/test_examples_smoke.py::test_representative_examples_run_end_to_end[26_custom_eval_step.py]`<br>`tests/test_examples_smoke.py::test_bounded_example_helpers_execute[26_custom_eval_step.py-nonfinite_metric_workflow]` |
