@@ -10,7 +10,7 @@ test passed its setup, call and teardown on the published profile at these exact
 sources; an import, a skip or an xfail never counts. Without a current report every
 cell reads *unverified*.
 
-**Evidence:** `a653f81509312351` — sources `e53117963fdb` (git `2102cf69d13e`), profile linux / Python 3.12 / torch 2.13.0 / cpu.
+**Evidence:** `45bed2a0a8f48d61` — sources `bac886bfa8d5` (git `2f8687c36716`), profile linux / Python 3.12 / torch 2.13.0 / cpu.
 
 ## Training controls
 
@@ -40,6 +40,7 @@ cell reads *unverified*.
 | CR-05 | on_train_end mutation + LAST refresh | cpu / fp32 / core | LAST holds the post-on_train_end weights; BEST keeps the training-time state. | **verified** — every listed test passed | `tests/test_train_end_checkpoint.py::test_last_checkpoint_contains_on_train_end_mutation`<br>`tests/test_train_end_checkpoint.py::test_best_checkpoint_stays_pre_mutation` |
 | CR-06 | DDP + changed world size or partition | cpu / fp32 / torch.distributed gloo | Refused before anything is restored. | **unsupported** — the negative test passes | `tests/test_ddp_resume.py::test_a_changed_world_or_partition_fails_before_anything_is_restored` |
 | CR-07 | experiment plans + planned-horizon resume | cpu / fp32 / core | A plan stopped after epoch 1 of 4 and resumed to its plan equals the uninterrupted plan bit for bit. | **verified** — every listed test passed | `tests/test_plan_execution.py::test_a_planned_plan_resume_equals_the_uninterrupted_plan_bit_for_bit` |
+| CR-08 | DDP + corrupted resume point | cpu / fp32 / torch.distributed gloo | The writer rank alone verifies the point; a corrupted one is refused on every rank with the same reason, before anything is restored. | **unsupported** — the negative test passes | `tests/test_ddp_resume.py::test_a_corrupted_resume_point_is_refused_on_every_rank_naming_the_reason` |
 
 ## Model transformations
 
