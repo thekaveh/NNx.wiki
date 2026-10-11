@@ -35,3 +35,4 @@
 - [23. License](License)
 - [24. Decision-model pilot](Decision-model-pilot)
 - [25. Feature composition](Feature-composition)
+- [26. Capability reference](Capability-reference)
