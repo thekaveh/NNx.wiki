@@ -80,6 +80,7 @@ The [Capability reference](Capability-reference) describes each item with its en
 - [Embeddings + FAISS](Embeddings) — contrastive training + RAG-ready export.
 - [HuggingFace Hub](HuggingFace-Hub) — safetensors + Hub publish/load.
 - [Experimental GGUF export](Experimental-GGUF-export) — container inspection, quantization notes, and runtime limits.
+- [Typed decisions](Typed-decisions) — provider-neutral `Choice` / `Boolean` / `Score` questions, decision jobs and the benchmark.
 - [Comparison vs Lightning / HF / fastai / Composer](Framework-comparison) — scope-explicit decision matrix for picking the right PyTorch training toolkit.
 - [Architecture](Architecture) — package relationships plus exact callback and durable-commit ordering.
 - [External dependency contracts](External-dependency-contracts) — frozen integrations, release publication, and intentionally gated external checks.
@@ -87,7 +88,9 @@ The [Capability reference](Capability-reference) describes each item with its en
 ### 2.4. Look things up
 
 - [Capability reference](Capability-reference) — the main capabilities with their entry points, grouped by task.
-- [API Reference](API-reference) — auto-generated from docstrings (sections 1–20).
+- [API Reference](API-reference) — auto-generated from docstrings.
+- [Export conformance](Export-conformance) — what an ONNX export record proves, profile by profile.
+- [Feature composition](Feature-composition) — which feature combinations are verified, refused or unverified.
 - [Examples catalog](Examples) — annotated index of the runnable scripts under `examples/`.
 - [CONTRIBUTING](Contributing) — editable install, dev toolchain, PR workflow.
 - [Security policy](Security-Policy) — supported versions and private reporting instructions.
