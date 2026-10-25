@@ -11,7 +11,7 @@ test passed its setup, call and teardown on the published profile at these exact
 sources. An import, a skip or an xfail never counts. Without a current report every
 cell reads *unverified*.
 
-**Evidence (cpu):** `ae6eaf4cd986d239` — sources `328edc0ec725` (git `b4ac4b27d9b7`), profile linux / Python 3.12 / torch 2.13.0 / cpu.
+**Evidence (cpu):** `f986b130ee1fb5e9` — sources `39f3132b5e80` (git `b863d59317a9`), profile linux / Python 3.12 / torch 2.13.0 / cpu.
 
 ## Training controls
 
@@ -44,6 +44,8 @@ cell reads *unverified*.
 | CR-06 | DDP + changed world size or partition | cpu / fp32 / torch.distributed gloo | Refused before anything is restored. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_ddp_resume.py::test_a_changed_world_or_partition_fails_before_anything_is_restored` |
 | CR-07 | experiment plans + planned-horizon resume | cpu / fp32 / core | A plan stopped after epoch 1 of 4 and resumed to its plan equals the uninterrupted plan bit for bit. | **verified** — every listed test passed (cpu evidence) | `tests/test_plan_execution.py::test_a_planned_plan_resume_equals_the_uninterrupted_plan_bit_for_bit` |
 | CR-08 | DDP + corrupted resume point | cpu / fp32 / torch.distributed gloo | The writer rank alone verifies the point; a corrupted one is refused on every rank with the same reason, before anything is restored. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_ddp_resume.py::test_a_corrupted_resume_point_is_refused_on_every_rank_naming_the_reason` |
+| CR-09 | stateful resume + changed optimizer or scheduler hyperparameters | cpu / fp32 / optuna | Refused before the model, an optimizer or the RNG changes, naming each changed field with its saved and configured values; no run records them. Weights-only resumes train the new values. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_train_integration.py::test_warm_resume_refuses_changed_optimizer_hyperparameters_before_restoring`<br>`tests/test_train_integration.py::test_weights_only_resume_trains_with_the_changed_optimizer_hyperparameters`<br>`tests/test_train_integration.py::test_warm_resume_refuses_every_changed_param_group_hyperparameter`<br>`tests/test_train_integration.py::test_warm_resume_refuses_changed_scheduler_hyperparameters`<br>`tests/test_train_integration.py::test_a_legacy_sidecar_resumes_statefully_and_checks_against_the_source_run_yaml`<br>`tests/test_optimizer_factories.py::test_resume_refuses_a_changed_factory_hyperparameter_under_the_same_identity`<br>`tests/test_trainer.py::test_trainer_resume_refuses_changed_hyperparameters_naming_the_optimizer`<br>`tests/test_trainer.py::test_trainer_resume_with_a_legacy_sidecar_checks_against_the_source_run_yaml`<br>`tests/test_plan_execution.py::test_a_resuming_plan_refuses_an_optimizer_edit_it_would_not_train`<br>`tests/test_search.py::test_a_search_over_lr_on_a_resuming_plan_never_ranks_trials_that_trained_alike`<br>`tests/test_run_bundles.py::test_resume_refuses_changed_optimizer_hyperparameters_from_the_bundle_itself` |
+| CR-10 | DDP + stateful resume + changed optimizer hyperparameters | cpu / fp32 / torch.distributed gloo | Refused on every rank before anything is restored, naming each changed field. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_ddp_resume.py::test_a_stateful_ddp_resume_with_changed_optimizer_hyperparameters_is_refused_on_every_rank` |
 
 ## Model transformations
 
