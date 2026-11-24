@@ -11,7 +11,7 @@ test passed its setup, call and teardown on the published profile at these exact
 sources. An import, a skip or an xfail never counts. Without a current report every
 cell reads *unverified*.
 
-**Evidence (cpu):** `f5b7f6f64dbd9810` — sources `8592bbca1a70` (git `0c7e650bebeb`), profile linux / Python 3.12 / torch 2.14.1 / cpu.
+**Evidence (cpu):** `a93f538545774a8a` — sources `5528c251f2ba` (git `b774c35e8dbe`), profile linux / Python 3.12 / torch 2.14.1 / cpu.
 
 ## Training controls
 
