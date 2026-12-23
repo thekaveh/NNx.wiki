@@ -12,15 +12,8 @@
   Transparent orchestration for durable experiments, with your models and step logic left in your hands.
 </p>
 
-<p align="center" class="nnx-status-badges">
-  <a href="https://github.com/thekaveh/NNx/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/thekaveh/NNx/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/thekaveh/NNx/actions/workflows/docs.yml"><img alt="Docs" src="https://github.com/thekaveh/NNx/actions/workflows/docs.yml/badge.svg?branch=main"></a>
-  <a href="https://pypi.org/project/thekaveh-nnx/"><img alt="PyPI" src="https://img.shields.io/pypi/v/thekaveh-nnx"></a>
-  <a href="https://pypi.org/project/thekaveh-nnx/"><img alt="Python" src="https://img.shields.io/badge/python-3.11--3.14-3776AB?logo=python&logoColor=white"></a>
-  <a href="https://spdx.org/licenses/Apache-2.0.html"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-2E7D32"></a>
-</p>
-
 <p align="center" class="nnx-core-stack">
+  <a href="https://pypi.org/project/thekaveh-nnx/"><img alt="Python" src="https://img.shields.io/badge/python-3.11--3.14-3776AB?logo=python&logoColor=white"></a>
   <img alt="PyTorch" src="https://img.shields.io/badge/PyTorch-2.4%2B-EE4C2C?logo=pytorch&logoColor=white">
   <img alt="NumPy" src="https://img.shields.io/badge/NumPy-1.24%2B-013243?logo=numpy&logoColor=white">
   <img alt="pandas" src="https://img.shields.io/badge/pandas-2.0%2B-150458?logo=pandas&logoColor=white">
@@ -40,9 +33,18 @@
   <img alt="FAISS" src="https://img.shields.io/badge/FAISS-optional-0467DF">
 </p>
 
+<p align="center" class="nnx-status-badges">
+  <a href="https://github.com/thekaveh/NNx/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/thekaveh/NNx/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/thekaveh/NNx/actions/workflows/docs.yml"><img alt="Docs" src="https://github.com/thekaveh/NNx/actions/workflows/docs.yml/badge.svg?branch=main"></a>
+  <a href="https://pypi.org/project/thekaveh-nnx/"><img alt="PyPI" src="https://img.shields.io/pypi/v/thekaveh-nnx"></a>
+  <a href="https://spdx.org/licenses/Apache-2.0.html"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-2E7D32"></a>
+</p>
+
 <!-- executive-summary:start -->
 NNx is a lightweight PyTorch toolkit for repeatable training, evaluation and visualization. It provides frozen configuration objects, a supervised train, evaluate and predict loop, callbacks, metrics, and content-addressed checkpoints that support resume. Your models and per-step logic stay replaceable, so one loop serves standard, graph and transformer networks and other training methods. NNx is for researchers and engineers who want transparent PyTorch code without a larger training platform.
 <!-- executive-summary:end -->
+
+NNx is a PyTorch library. It is unrelated to Flax NNX (`flax.nnx`), Google's neural-network API for JAX, and to the `nnx` package on PyPI: install NNx with `pip install thekaveh-nnx`, not `pip install nnx`.
 
 ## 1. Overview
 
@@ -50,11 +52,12 @@ NNx is a lightweight PyTorch toolkit for repeatable training, evaluation and vis
 
 - **Training loop** — `NNModel` train, evaluate and predict, with callbacks, schedulers, FP32/FP16/BF16 precision, gradient accumulation and clipping, declared metrics, and a multi-optimizer `Trainer`.
 - **Runs and resume** — content-addressed run directories, checkpoint tags, verified warm resume, experiment plans and provenance records.
-- **Tasks** — classification, regression, multilabel, ranking, graph classification and link prediction.
-- **Training methods** — custom step functions and objectives, distillation, contrastive learning, Mixup and CutMix, Mixture of Experts, diffusion, I-JEPA and DPO.
-- **Fine-tuning and transforms** — layer freezing, LoRA, DoRA, IA3, prefix and prompt tuning, quantization, pruning and model surgery.
-- **Networks and export** — feed-forward, convolutional, graph, transformer and ViT networks; a small language-model path; ONNX, Hub, safetensors and experimental GGUF export.
+- **Tasks** — classification, regression, quantile regression, multilabel, ranking, graph classification and link prediction.
+- **Training methods** — custom step functions and objectives, distillation (offline and on-policy), contrastive learning (including SigLIP), Mixup and CutMix, Mixture of Experts, diffusion, flow matching, I-JEPA and LeJEPA, DPO and KTO preference training, and on-policy reinforcement learning with GRPO.
+- **Fine-tuning and transforms** — layer freezing, LoRA, DoRA, IA3, prefix and prompt tuning, quantization, pruning, model surgery and model merging.
+- **Networks and export** — feed-forward, convolutional, graph, transformer and ViT networks; a small language-model path; ONNX, Hub, safetensors and experimental GGUF / Ollama-bundle export. The GGUF file uses NNx's own `nnx_transformer` architecture by default, which stock llama.cpp, Ollama and LM Studio cannot load; `write_gguf(..., architecture="llama")` writes llama.cpp's stock `llama` architecture instead.
 - **Evaluation and decisions** — reproducible splits, calibration, abstention, multi-seed comparison and typed decisions.
+- **Visualization** — Plotly run plots and a classification report (`VisUtils`), a learning-rate finder, and views of model internals: summaries, weight histograms, activation maps, attributions and gradient flow.
 
 The [Capability reference](Capability-reference) describes each item with its entry points. [Concepts](Concepts) explains how the parts fit together.
 
@@ -62,7 +65,7 @@ The [Capability reference](Capability-reference) describes each item with its en
 
 ### 2.1. Release or source
 
-This documentation describes the source on `main`: NNx 0.5.0 and its unreleased changes. <!-- x-release-please-version -->
+This documentation describes the source on `main`: NNx 0.6.0 and its unreleased changes. <!-- x-release-please-version -->
 
 Install the newest release from PyPI, then check its version:
 
@@ -97,18 +100,21 @@ pip install "thekaveh-nnx[plots]"               # VisUtils, nnx.lr_finder, the N
 pip install "thekaveh-nnx[domains]"             # vision + graph + plots
 pip install "thekaveh-nnx[tensorboard]"         # TensorBoardCallback
 pip install "thekaveh-nnx[wandb]"               # WandbCallback
-pip install "thekaveh-nnx[onnx]"                # NNModel.to_onnx (legacy exporter)
-pip install "thekaveh-nnx[onnx-dynamo]"         # NNModel.to_onnx(dynamo=True): adds onnxscript
+pip install "thekaveh-nnx[mlflow]"              # MLflowLogger (mlflow-skinny)
+pip install "thekaveh-nnx[onnx]"                # NNModel.to_onnx (both exporters: onnx + onnxscript)
+pip install "thekaveh-nnx[onnx-dynamo]"         # same packages as [onnx]; kept for existing install lines
 pip install "thekaveh-nnx[onnx-runtime]"        # ONNX Runtime CPU execution: nnx.export_conformance parity profiles
 pip install "thekaveh-nnx[quantize]"            # nnx.quantize_int8 (torchao PTQ INT8)
 pip install "thekaveh-nnx[hub]"                 # safetensors checkpoints + HuggingFace Hub publish/load
 pip install "thekaveh-nnx[embeddings]"          # nnx.embeddings: FAISS export + sentence-transformers
 pip install "thekaveh-nnx[lm]"                  # HF BPE tokenizer (train_bpe, NNTokenizerParams) + datasets
+pip install "thekaveh-nnx[datasets]"            # nnx.interop.from_hf_dataset: HF datasets with a recorded identity
 pip install "thekaveh-nnx[gguf-write]"          # experimental NNx GGUF writer
 pip install "thekaveh-nnx[viz]"                 # nnx.viz: summary + weight_histogram + activation_map + attribute + gradient_flow + netron_export (netron_export also needs [onnx])
 pip install "thekaveh-nnx[viz-interactive]"     # adds Netron browser viewer for nnx.viz.netron_export(launch=True)
 pip install "thekaveh-nnx[jev]"                 # nnx.decisions.JevProvider (hosted Jev models)
 pip install "thekaveh-nnx[optuna]"              # nnx.search: budgeted experiment search
+pip install "thekaveh-nnx[flow-ot]"             # flow_matching_objective(coupling="ot"): SciPy's assignment solver
 pip install "thekaveh-nnx[notebook]"            # IPython clear_output for legacy function callbacks in notebooks
 pip install "thekaveh-nnx[docs]"                # local documentation build toolchain
 ```
@@ -139,7 +145,7 @@ from nnx import (
 
 # 1. Data
 X_train, y_train = torch.randn(256, 8), torch.randint(0, 3, (256,))
-X_val,   y_val   = torch.randn(64, 8),  torch.randint(0, 3, (64,))
+X_val,   y_val   = torch.randn(64,  8), torch.randint(0, 3, (64,))
 train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=32, shuffle=True)
 val_loader   = DataLoader(TensorDataset(X_val,   y_val),   batch_size=32)
 
@@ -153,10 +159,12 @@ model = NNModel(net_params=net_params, params=model_params)
 # 3. Train
 train_params = NNTrainParams(
     n_epochs=10,
+    seed=42,                       # reproducibility
     train_loader=train_loader,
     val_loader=val_loader,
     optim=NNOptimParams(name=Optims.ADAM, max_lr=1e-2,
-                        momentum=(0.9, 0.999), weight_decay=5e-5),
+                        momentum=(0.9, 0.999), weight_decay=5e-5,
+                        grad_clip_norm=1.0),
     scheduler=NNSchedulerParams(min_lr=1e-7, factor=0.5,
                                 patience=3, cooldown=1, threshold=1e-3),
 )
@@ -164,8 +172,19 @@ run = model.train(params=train_params, callbacks=[EarlyStopping(patience=5)])
 
 # 4. Use it
 print(f"trained {len(run.idps)} iterations; saved under runs/{run.id}/")
-logits, classes = model.predict(X=X_val.numpy())  # returns PredictResult(logits=..., classes=...)
+result = model.predict(X=X_val)
+print(f"predicted {len(result.classes)} samples")
 ```
+
+Save the code as `quickstart.py` and run `python quickstart.py`. The script prints a table of the run's settings and a training progress bar, and it ends with lines like these:
+
+```text
+Run saved to runs/064efb3203e38eb5cd5faacf3e0f7130 (relative to the working directory)
+trained 64 iterations; saved under runs/064efb3203e38eb5cd5faacf3e0f7130/
+predicted 64 samples
+```
+
+The iteration count changes from run to run: the data is random, and `EarlyStopping` can stop training before epoch 10.
 
 Run ids are content-addressed, so running the same script again in the same directory raises `FileExistsError`. Delete `runs/` first, or pass `overwrite_existing=True` to `NNTrainParams`.
 
@@ -175,7 +194,7 @@ These patterns use the current source; an older PyPI release can lack some of th
 
 ### 4.1. Switching networks
 
-Change the `Nets` enum value passed to `NNModelParams`; NNModel constructs the underlying network for you:
+Change the `Nets` enum value passed to `NNModelParams`; NNModel constructs the underlying network for you. The graph networks below need the `graph` extra ([Optional extras](#23-optional-extras)):
 
 ```python
 NNModelParams(net=Nets.GRAPH_CONV,  device=Devices.CPU, loss=Losses.CROSS_ENTROPY)
@@ -251,6 +270,8 @@ See [Concepts §6.4](Concepts#64-named-metrics-and-monitors): custom metrics reg
 
 ### 4.6. Visualization
 
+`VisUtils` needs the `plots` extra ([Optional extras](#23-optional-extras)). `y_true` and `y_pred` hold the true and the predicted class labels.
+
 ```python
 from nnx import VisUtils
 fig = VisUtils.confusion_matrix(y_true, y_pred, class_names=["a","b","c"])
@@ -278,7 +299,7 @@ An unsupported request fails before any run is reserved, unless it names a
 fallback. `run.precision` records the requested and effective precision, the
 fallback reason and TF32. The legacy `mixed_precision=True` (CUDA FP16,
 silently FP32 elsewhere) keeps its meaning and run id. See
-[Quickstart §2.2](Quickstart#22-precision-fp32-fp16-and-bf16).
+[Quickstart recipes §2.2](Quickstart-recipes#22-precision-fp32-fp16-and-bf16).
 
 ### 4.9. Scheduler choices
 
@@ -287,7 +308,7 @@ By default the scheduler is `ReduceLROnPlateau` driven by the params dataclass. 
 ```python
 from nnx import Schedulers
 NNSchedulerParams(..., kind=Schedulers.COSINE_ANNEALING, T_max=100)
-# Or: STEP, ONE_CYCLE, LINEAR_WARMUP_DECAY
+# Or: STEP, ONE_CYCLE, LINEAR_WARMUP_DECAY, WSD, CONSTANT
 ```
 
 ### 4.10. Loading a run
@@ -312,7 +333,7 @@ The architecture separates user-facing orchestration, per-batch extension hooks,
 1. **User code** instantiates **`NNModel`** (supervised) or **`Trainer`** (multi-optimizer for GAN / actor-critic).
 2. The **`train_step_fn` / `eval_step_fn` / `trainer_step_fn`** hooks are the training extension bus. `diffusion`, `paradigms`, `quantize`, and `embeddings` provide hook-compatible factories; the diffusion, paradigm and embeddings steps share one step-finalization helper. The other specialization packages compose around the loop without hooks: model transforms (`finetune`, `peft`, `prune`, `surgery`), exchange formats (`interop`), inference utilities (`generation`) and diagnostics (`viz`).
 3. The **training-loop internals** run the per-batch step hook inside the data loop and save checkpoints once per completed epoch. Each scheduler steps once per completed epoch by default (`clock="epoch"`), or once per committed optimizer update with `NNSchedulerParams(clock="optimizer_update")`. Paradigm and diffusion step factories also apply a NaN guard and gradient clipping.
-4. The **Callback bus** fires `on_train_begin / on_epoch_begin / on_epoch_end / on_train_end` to every registered listener (`EarlyStopping`, `LRMonitor`, `ModelCheckpoint`, `TensorBoardCallback`, `WandbCallback`).
+4. The **Callback bus** fires `on_train_begin / on_epoch_begin / on_epoch_end / on_train_end` to every registered listener (`EarlyStopping`, `LRMonitor`, `ModelCheckpoint`, `TensorBoardCallback`, `WandbCallback`, `EMACallback`, `Logger`, `CSVLogger`, `MLflowLogger`).
 5. After `on_epoch_end`, **`NNRun`** and **`NNCheckpoint`** commit durable state in order: history → LAST → phase/BEST → deferred callback checkpoints.
 
 [Concepts §1](Concepts#1-architecture) gives the full 8-layer breakdown, and [Architecture](Architecture) gives the exact callback and commit ordering.
@@ -325,7 +346,8 @@ The documentation below covers the public API, architecture, extension contracts
 
 - [Concepts](Concepts) — architecture, persistence layout, the callback protocol and every specialization in detail.
 - [Capability reference](Capability-reference) — the main capabilities with their entry points, grouped by task.
-- [Quickstart](Quickstart) — a runnable example with variations to copy and adapt.
+- [Quickstart](Quickstart) — a runnable minimal example.
+- [Quickstart recipes](Quickstart-recipes) — the variations and recipes beyond supervised classification.
 - [Language modeling](Language-modeling) — train a small decoder-only `TransformerNN` end to end on CPU and generate text.
 - [Direct Preference Optimization](DPO) — fine-tune a language model on `(prompt, chosen, rejected)` preference pairs against a frozen reference policy, without reward modeling or RL.
 - [Typed decisions](Typed-decisions) — ask `Choice`, `Boolean` or `Score` questions and get validated, labelled probabilities. Covers the providers, decision jobs and the provider benchmark.
@@ -335,9 +357,11 @@ The documentation below covers the public API, architecture, extension contracts
 - [Embeddings + FAISS export](Embeddings) — train a text embedder with contrastive learning and export a FAISS index.
 - [Model surgery](Model-surgery) — the `nnx.surgery` primitives, their function-preservation contract, and the load, edit, refine and save workflow.
 - [API reference](API-reference) — signatures and docstrings for public symbols.
-- [Comparison vs Lightning / HF / fastai / Composer](Framework-comparison) — when to use NNx or another PyTorch training toolkit, compared axis by axis.
+- [Comparison vs Lightning / HF / fastai](Framework-comparison) — when to use NNx or another PyTorch training toolkit, compared axis by axis.
 - [Architecture](Architecture) — the system overview and exact training lifecycle, including callback, scheduler, history, and checkpoint ordering.
 - [External dependency contracts](External-dependency-contracts) — optional integrations, version sources and verification coverage; read it before changing dependency ranges or publish workflows.
+- [Export conformance](Export-conformance) — what an ONNX export record proves, profile by profile.
+- [Feature composition](Feature-composition) — which feature combinations are verified, refused or unverified.
 
 ### 6.2. Workflow + history
 

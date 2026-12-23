@@ -1,4 +1,4 @@
-# 8. I-JEPA — Joint Embedding Predictive Architecture
+# 9. I-JEPA — Joint Embedding Predictive Architecture
 
 NNx ships I-JEPA (Assran et al., CVPR 2023) as a `TrainStepFn` factory
 alongside the other self-supervised paradigms. JEPA predicts in
@@ -17,7 +17,7 @@ epochs on 32x32 images. It is not a SOTA reproduction.
 | `nnx.ViTBlock` | Single pre-norm ViT block. Reused by `JEPAPredictor`. |
 | `nnx.JEPAPredictor` | Small predictor module mapping `(context_embeds, context_positions, target_positions) -> predicted_target_embeds`. Uses its own (smaller) hidden width + position embeddings + a learned mask token. Keyword-only constructor: `JEPAPredictor(*, embed_dim, n_patches, predictor_dim=None, n_layers=2, n_heads=2, ffn_mult=4)`. `predictor_dim=None` resolves to `max(8, embed_dim // 2)`. |
 | `nnx.build_target_encoder(source)` | Deep-copy `source`, freeze every param (`requires_grad=False`), pin to `eval()`. Keep the copy outside `model.net`. The JEPA step freezes it again and pins `eval()` before every target forward (§4.5). |
-| `nnx.update_ema(source, target, momentum)` | In-place EMA update: `target ← momentum · target + (1 - momentum) · source`. Name-keyed against the target's params so a source with extra submodules (the typical "predictor under model.net" idiom) is fine. `momentum` is a real in `[0, 1)` or a one-element tensor holding one. |
+| `nnx.update_ema(source, target, momentum)` | In-place EMA update: `target ← momentum · target + (1 - momentum) · source`. Name-keyed against the target's params so a source with extra submodules (the typical "predictor under model.net" idiom) is fine. `momentum` is a real in `[0, 1)` or a one-element tensor holding one. The same step backs `nnx.EMATeacher` and `nnx.EMACallback` ([Concepts §5](Concepts#5-callbacks)). |
 | `nnx.random_block_mask(*, n_patches, grid_size, …)` | Sample one rectangular block as the prediction target. All arguments are keyword-only. Returns `(context_mask, target_mask)` 1-D BoolTensors. |
 | `nnx.jepa_train_step_factory(target_encoder, predictor, mask_fn, *, ema_momentum=0.996)` | Returns a `TrainStepFn` for `NNModel.train(..., train_step_fn=...)`. The predictor must be a submodule of `model.net`. The target encoder must stay outside it and share none of its parameters. The first step refuses either layout otherwise. Building the step leaves both modules untouched. |
 | `nnx.jepa_objective(target_encoder, predictor, mask_fn, *, ema_momentum=0.996, nonfinite="fail")` | The same loss as an objective (`JEPAObjective`, §5) for `NNModel.train(..., objective=...)` / `Trainer.train(..., objective=...)`. The shared update engine owns the update, and the EMA target advances once per committed update. |
@@ -124,7 +124,7 @@ puts the predictor's weights in the same checkpoint. Rebuild the encoder
 without them:
 
 ```python
-from nnx import Checkpoints, NNCheckpoint
+from nnx import Checkpoints, NNCheckpoint, NNModel
 
 checkpoint = NNCheckpoint.load(run=run.id, type=Checkpoints.LAST)
 encoder = NNModel.from_checkpoint(checkpoint, exclude_submodules=("_jepa_predictor",))
@@ -136,6 +136,7 @@ submodules and the option of the entry point you called. The other two
 rebuild paths take the same option:
 
 ```python
+from nnx import NNModel
 from nnx.bundles import export_bundle, reconstruct_bundle
 
 export_bundle(run.id, "jepa-bundle")  # a run bundle of the checkpoint
@@ -188,9 +189,9 @@ correctly leaves them alone. Mismatches the other direction
 ### 4.4. Loss reporting
 
 JEPA has no classification metric. The returned
-`NNEvaluationDataPoint` reports the L2 loss in both `.loss` and
+`NNEvaluationDataPoint` reports the MSE loss in both `.loss` and
 `.error` so `BEST` checkpoint tracking and `ReduceLROnPlateau` have
-a signal to lock onto. The other classification fields stay zero.
+a signal to lock onto. The classification fields (`accuracy`, `f1`, `precision`, `recall`) stay `None`.
 
 ### 4.5. Sharp edges
 
@@ -221,9 +222,8 @@ a signal to lock onto. The other classification fields stay zero.
   network stays trainable either way. `jepa_objective` runs the same check,
   with the same wording, before any run is reserved (§5).
 
-    The factory leaves its target alone, so
-    `jepa_train_step_factory(model.net, ...)` keeps the online network
-    trainable and the first step names the placement. Each step freezes the target and pins it to `eval()` before
+    Passing `model.net` itself as the target, as in
+    `jepa_train_step_factory(model.net, ...)`, is not frozen at build time: the first step raises `ValueError` before any freeze or mode change, so the online network stays trainable. Each step freezes the target and pins it to `eval()` before
     its forward. A hand-made copy, or one that other code switched to train
     mode, still gives eval-mode targets. Move the target with the net
     (`target.to(...)`, `target.double()`) instead of registering it under the

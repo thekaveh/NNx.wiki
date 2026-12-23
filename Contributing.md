@@ -1,4 +1,4 @@
-# 20. Contributing to NNx
+# 21. Contributing to NNx
 
 Thanks for being interested in contributing. NNx is a small library; the goal is to keep it small, tested, and useful for the existing notebook consumers while inviting new ones.
 
@@ -14,7 +14,7 @@ uv run pre-commit install       # optional but recommended
 
 Diagram fallback generation also needs the native Cairo library: install it
 with `brew install cairo` on macOS or `sudo apt-get install libcairo2` on
-Debian/Ubuntu. CairoSVG itself is pinned in the `docs-publish` dependency group.
+Debian/Ubuntu. CairoSVG itself is pinned (`cairosvg==2.9.1`) in the `docs` extra and the `docs-publish` dependency group.
 
 `--all-extras` installs every optional stack, including the `vision`,
 `graph` and `plots` domains that `import nnx` never loads. A change to the
@@ -40,7 +40,9 @@ inventory and each source H1 begins with its manifest number;
 `scripts.docs.build_docs` generates ignored `mkdocs.yml`,
 `generated/site`, and `generated/wiki` projections. Do not edit generated
 outputs. A successful push to `main` publishes the same canonical content to
-GitHub Pages and the repository wiki.
+GitHub Pages and the repository wiki. To publish again without a push, run
+`gh workflow run docs.yml --ref main`. Pull requests get the strict docs build
+from `ci.yml`; the docs workflow runs only on `main`.
 
 ![NNx documentation projection](images/docs-projection.png)
 
@@ -59,7 +61,7 @@ Useful env vars:
 
 1. **Open an issue first** for non-trivial changes — saves churn if the design is off. Tiny fixes can go straight to PR.
 2. **Branch from `develop`.** Name branches descriptively (`fix/...`, `feat/...`, `docs/...`, `refactor/...`).
-3. **Write tests.** Every PR that changes behavior should land with a focused test that fails before the change and passes after it. The existing `tests/test_*_series.py` files (organized by audit pass) are good models.
+3. **Write tests.** Every PR that changes behavior should land with a focused test that fails before the change and passes after it. Put the test in the module named after the code it covers (for example `tests/test_calibration.py`).
 4. **Keep PRs small.** One coherent change per PR is much easier to review than a sweeping mix.
 
 ## 3. What we care about
@@ -80,12 +82,14 @@ Useful env vars:
 
 ```bash
 uv run pytest -n logical --dist loadgroup  # full suite, on every CPU (pytest-xdist)
-uv run pytest tests/test_pass2_n_series.py::test_n7_evaluate_aggregates_across_batches
+uv run pytest tests/test_evaluate_regressions.py::test_n7_evaluate_aggregates_across_batches
 uv run pytest -k "graph"               # name filter
 uv run pytest -n logical --dist loadgroup --cov=nnx --cov-report=term-missing  # with coverage
 ```
 
-Tests live under `tests/`. The `conftest.py` holds a few shared fixtures and hygiene guards. They include a session-wide `NNX_TQDM_DISABLE`, a per-test `env_snapshot` cache reset and a dynamo-dispatch skip guard. Otherwise it is intentionally minimal. Add a shared fixture there when boilerplate repeats across several tests, not preemptively.
+Tests must not write into the repository root. Use `tmp_path`, and `monkeypatch.chdir` when the code under test uses relative paths. Run pyright with the project environment first on `PATH`, as `uv run pyright --warnings` does; a bare `pyright` picks up the shell's Python and reports errors that CI does not.
+
+Tests live under `tests/`. The `conftest.py` holds a few shared fixtures and hygiene guards. They include a session-wide `NNX_TQDM_DISABLE`, the telemetry opt-outs `MLFLOW_DISABLE_TELEMETRY=true` and `DO_NOT_TRACK=true` (so no test run reports usage to MLflow), a per-test `env_snapshot` cache reset and a dynamo-dispatch skip guard. Otherwise it is intentionally minimal. Add a shared fixture there when boilerplate repeats across several tests, not preemptively.
 
 ### 5.1. Feature combinations
 
@@ -175,11 +179,17 @@ builds a tensor on the MPS device has no CPU pin; an `mps` test covers it.
   usable device. It runs `pytest tests -m mps` with `NNX_REQUIRE_MPS=1` and
   fails on any skip. The `mps-gate-without-mps` job runs the same probe and
   tests on a hosted Linux runner, which has no MPS, and must see every `mps`
-  test fail with the gate message. Each GPU step of the `mps-evidence` job first
-  takes the shared Mac GPU lock, `~/.cache/mac-gpu.lock`, through
-  `scripts/with_mac_gpu_lock.py`, and gives up after 15 minutes. Any other GPU job
-  on the same Mac must take that lock with `fcntl.flock`, or the two can overlap
-  and exhaust unified memory. Pull requests from forks never run on it. While the
+  test fail with the gate message. Each GPU step of the `mps-evidence` job runs under the command in
+  the repository variable `NNX_MPS_GPU_WRAPPER`. To share the Mac's GPU with
+  other work, set it to a command on the runner machine that waits until the
+  GPU is free and then runs its arguments, passing stdin through, and exits
+  with their exit status. When it gives up, it must exit non-zero, so a busy
+  GPU fails the run instead of skipping it. The step's shell splits the value
+  on whitespace and reads quotes, `~` and `$NAME` in it as plain characters,
+  so write the command and its arguments as absolute paths without spaces. The
+  job also fails when the JUnit report shows a failed or errored test,
+  whatever the wrapper returned. Unset, each step runs its command
+  directly. Pull requests from forks and from Dependabot never run on it. While the
   runner is offline, a run waits in its queue; it is a workflow of its own,
   so the CI run is not held, and a newer commit replaces the waiting run.
   Unset the variable to stop queuing runs. Hosted macOS
@@ -201,12 +211,20 @@ evidence: a run of that job (or the manual run) with no failure or skip.
 - Fill in the PR template (Summary / Test plan).
 - Wait for every CI job to go green. The jobs are lint, format, tests and
   mkdocs on Python 3.11–3.14. They also include the feature-composition,
-  export-conformance, installed-profile and `floor-deps` lanes.
-- The branch ruleset requires only `lint-and-test` and `pip-audit` on
-  3.11–3.12. Check the other lanes before you arm auto-merge.
+  train-step-overhead, export-conformance, installed-profile and `floor-deps`
+  lanes. `train-step-overhead` fails when NNx's training step on a tiny MLP
+  costs more than 3x a plain PyTorch loop; reproduce it locally with
+  `uv run python -m scripts.bench.train_step_overhead`.
+- The branch ruleset requires `lint-and-test` on 3.11–3.14, `pip-audit` on
+  3.11–3.12, and `floor-deps` (torch 2.4.1, Python 3.11). Check the other lanes
+  before you arm auto-merge.
 - The `security.yml` and `release.yml` audits run on every matrix Python with no
   ignored advisories.
 - Address review comments by pushing new commits; pull requests merge with a merge commit.
+- Commit messages carry no attribution footers (`Co-Authored-By:`, `Claude-Session:`,
+  or "Generated with" lines). Run `pre-commit install --hook-type commit-msg` once per
+  clone; the `no-attribution-trailers` hook then refuses such a message. Check a
+  message by hand with `python3 scripts/check_commit_trailers.py <file>`.
 
 ## 7. Releases
 
@@ -224,9 +242,9 @@ The end-to-end flow:
     - The lines marked `x-release-please-version`: the `__version__` fallback in `src/nnx/__init__.py`, the `nnx.__version__` line of `docs/api.md` and the version line of `README.md` / `PYPI_README.md`.
     - The package's version in `uv.lock`, through a toml updater.
 
-    Each time the workflow creates or updates the Release PR, it dispatches the required CI and security checks on the release branch. The CHANGELOG on the release commit is not finalized: release-please's generated list sits above the curated `[Unreleased]` notes. `release.yml` publishes the curated notes as the release body (`scripts/release/finalize_changelog.py --release-notes`). It folds them from the CHANGELOG of the commit the tag names, so `[Unreleased]` entries that reach `main` after the release commit are never published with it.
+    Each time release-please creates or updates the Release PR, GitHub holds the PR's CI, MPS and security runs for a maintainer's approval, because a bot pushed the branch. The required checks come only from these runs. A `gh workflow run` on the release branch passes on the same commit but never counts toward them. The CHANGELOG on the release commit is not finalized: release-please's generated list sits above the curated `[Unreleased]` notes. `release.yml` publishes the curated notes as the release body (`scripts/release/finalize_changelog.py --release-notes`). It folds them from the CHANGELOG of the commit the tag names, so `[Unreleased]` entries that reach `main` after the release commit are never published with it.
 
-    The post-release sync of `main` into `develop` finalizes the CHANGELOG against the one the release shipped:
+    The post-release sync of `main` into `develop` (§7.4) finalizes the CHANGELOG against the one the release shipped:
 
     ```bash
     git show vX.Y.Z:CHANGELOG.md > /tmp/released-changelog.md
@@ -235,9 +253,18 @@ The end-to-end flow:
 
     It moves the shipped curated notes under the new version heading in place of the generated list. Entries added on `develop` after the release stay in `[Unreleased]`. A shipped entry edited on `develop` after the release is refused, to be fixed by hand. That includes an item appended to a grouped entry such as "Smaller fixes", so start a new entry for a later change. Keep `[Unreleased]` curated: it becomes the release notes.
 
+    The same sync pins the pickled field order the release shipped. A pickle stores the fields of a frozen `slots` class by position, so a later release may only append fields. `tests/test_legacy_record_pickles.py` holds one `_FIELDS_<version>` snapshot per release (`_FIELDS_0_6_0` for 0.6.0) and a guard test for each, which fails when a field is inserted before or between the fields that release had. A snapshot must equal the field order of the tagged commit. Check it against the tag, with `vX.Y.Z` and `X_Y_Z` replaced:
+
+    ```bash
+    released="$(mktemp -d)" && git archive vX.Y.Z src | tar -x -C "$released"
+    PYTHONPATH="$released/src" uv run python -c 'import dataclasses, sys; import tests.test_legacy_record_pickles as pins; wrong = {c.__name__: n for c, p in pins._FIELDS_X_Y_Z.items() if (n := tuple(s.name for s in dataclasses.fields(c))) != p}; print(wrong or "the snapshot is the released field order"); sys.exit(bool(wrong))'
+    ```
+
+    The check prints each class whose released order differs from the snapshot, with the released order. A release without a snapshot gets one in the sync: `_FIELDS_X_Y_Z = {**_FIELDS_<previous version>, ...}` listing the classes that gained fields, plus its guard test. Correct the new snapshot until the check prints `the snapshot is the released field order`. Never edit the snapshot of an earlier release.
+
     Some changes to `[Unreleased]` reach `main` only through hidden commit types (`docs:`, `chore:`, `test:`). Such a change does not refresh the Release PR until the next visible one.
 
-2. A maintainer reviews and merges the Release PR when ready to ship. Release Please then creates the tag and draft release. It dispatches the top-level `release.yml` workflow with the immutable release commit and tag, even when an earlier step of its run failed. It publishes no release notes itself.
+2. When ready to ship, a maintainer approves the Release PR's held runs ("Approve workflows to run"), waits for the required checks, approves the PR and merges it. Release Please then creates the tag and draft release. It dispatches the top-level `release.yml` workflow with the immutable release commit and tag, even when an earlier step of its run failed. It publishes no release notes itself.
 3. `release.yml` runs these steps:
     - It verifies the Release Please commit belongs to `main`.
     - It runs the full test matrix and builds the package.
@@ -287,6 +314,36 @@ A release whose tag exists can be finished after a failure without a new release
     ```
 
 `tests/test_release_finalize.py` simulates these paths against a local history and a stand-in `gh`. Only a real release shows that GitHub behaves as simulated.
+
+### 7.3. Before 1.0: the package name
+
+NNx installs as `thekaveh-nnx` and imports as `nnx`. The import name is also
+used by an unrelated PyPI package (`nnx`, from Flax NNX's prototype), and
+"NNX" in search results means Google's Flax NNX. #1258 decided to keep both
+names until 1.0. Before the `1.0.0` release PR is merged, re-check:
+
+1. Monthly downloads of `thekaveh-nnx` (pypistats.org).
+2. Issues reporting a clash with the PyPI `nnx` package, or time lost to
+   confusion with Flax NNX.
+
+If item 2 lists any issue, rename the import before 1.0 as option B of #1258
+describes. Otherwise record the numbers in a comment on #1258 and keep the names.
+
+### 7.4. Promoting develop to main
+
+A promotion makes main's tree equal to develop's. A release merge is the only step that puts content on main first, so develop takes that content back before the next promotion.
+
+**Promotion.** Open a pull request from `develop` into `main` and merge it with a merge commit. The head branch may be `develop` itself: the branch ruleset keeps it from being deleted on merge. Afterwards `git diff --quiet origin/main origin/develop` exits 0, until develop moves again. The promotion's merge commit exists only on main and changes no file, so it needs no pull request back into develop. The next post-release sync carries it.
+
+**After a release merge: the post-release sync.** The release commit on main holds the version bump and the new release section of the CHANGELOG. Develop takes both before the next promotion:
+
+1. Branch from `origin/develop` and run `git merge origin/main`. This is a real merge. Never pass `-s ours` here: it keeps develop's tree and drops the release commit's changes, and the next promotion would then set main back to the previous version.
+2. Finalize the CHANGELOG with the two commands of §7 item 1, which end in `python3 scripts/release/finalize_changelog.py CHANGELOG.md --released <the changelog the release shipped>`. Commit the result.
+3. Open the pull request into `develop` and merge it with a merge commit.
+
+Then check develop. `pyproject.toml` and `.release-please-manifest.json` name the released version. `python3 scripts/release/finalize_changelog.py CHANGELOG.md --check` exits 0. `git merge-base --is-ancestor origin/main origin/develop` exits 0, so main is an ancestor of develop.
+
+**When GitHub will not merge a promotion pull request,** because main holds a commit that develop lacks, do steps 1 and 3 first and open the promotion again. Do step 2 as well when that commit is a release. If step 1 conflicts in code that develop has since moved or changed, keep develop's side of that code.
 
 ## 8. Things we won't merge
 

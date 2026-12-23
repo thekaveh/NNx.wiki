@@ -1,4 +1,4 @@
-# 26. Feature-composition matrix
+# 27. Feature-composition matrix
 
 <!-- Generated: do not edit by hand. -->
 
@@ -11,13 +11,13 @@ test passed its setup, call and teardown on the published profile at these exact
 sources. An import, a skip or an xfail never counts. Without a current report every
 cell reads *unverified*.
 
-**Evidence (cpu):** `f72be53c859bf387` — sources `5de133e20726` (git `1534221d1f73`), profile linux / Python 3.12 / torch 2.15.0 / cpu.
+**Evidence (cpu):** `608675a028e2f9b6` — sources `76b927bd4493` (git `7e50fe389876`), profile linux / Python 3.12 / torch 2.15.0 / cpu.
 
 ## Training controls
 
 | ID | Features | Profile | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| TC-01 | gradient accumulation + trailing partial window | cpu / fp32 / core | Steps only at window ends; a trailing partial window steps once at the epoch boundary. | **verified** — every listed test passed (cpu evidence) | `tests/test_pass2_f_series.py::test_f2_accumulate_grad_batches_steps_trailing_partial_cycle` |
+| TC-01 | gradient accumulation + trailing partial window | cpu / fp32 / core | Steps only at window ends; a trailing partial window steps once at the epoch boundary. | **verified** — every listed test passed (cpu evidence) | `tests/test_training_features.py::test_f2_accumulate_grad_batches_steps_trailing_partial_cycle` |
 | TC-02 | update cap + gradient accumulation + budgeted search | cpu / fp32 / optuna | An update cap of 2 with accumulate_grad_batches=3 allows no third committed step; a partial window is no update. | **verified** — every listed test passed (cpu evidence) | `tests/test_search.py::test_an_update_cap_binds_and_a_partial_window_is_no_update` |
 | TC-03 | early stopping + stateful resume | cpu / fp32 / core | A resumed run's restored patience stops training at the epoch the uninterrupted run stopped at. | **verified** — every listed test passed (cpu evidence) | `tests/test_component_resume.py::test_restored_patience_stops_at_the_uninterrupted_epoch` |
 | TC-04 | DDP + gradient accumulation + uneven ignore_index + validation | cpu / fp32 / torch.distributed gloo | Two ranks equal one process on the union batch (updates and globally weighted records). | **verified** — every listed test passed (cpu evidence) | `tests/test_ddp_adapter.py::test_two_ranks_match_the_global_batch_reference` |
@@ -56,7 +56,7 @@ cell reads *unverified*.
 | MT-02 | torch.compile + checkpoint keys + eager reload | cpu / fp32 / core | Checkpoints hold the eager module's keys (no _orig_mod.) and reload eagerly with identical logits. | **verified** — every listed test passed (cpu evidence) | `tests/test_compile_execution.py::test_checkpoints_hold_eager_keys_and_reload_eagerly` |
 | MT-03 | model surgery (deepen) + FeedFwdNN | cpu / fp32 / core | Deepening preserves the network's function. | **verified** — every listed test passed (cpu evidence) | `tests/test_surgery_deepen.py::test_deepen_preserves_function_on_feed_fwd_nn` |
 | MT-04 | DDP + batch normalization | cpu / fp32 / torch.distributed gloo | Refused on every rank before any run (running statistics would differ per rank). | **unsupported** — the negative test passes (cpu evidence) | `tests/test_ddp_adapter.py::test_preflight_refusals_fail_on_every_rank_before_any_run` |
-| MT-05 | torch.compile + custom train step or non-FP32 precision | cpu / fp32 / core | Refused up front; compile covers the built-in train step in FP32 on built-in non-graph nets. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_compile_execution.py::test_out_of_scope_requests_are_refused_up_front` |
+| MT-05 | torch.compile + custom train step or fp16 precision | cpu / fp32 / core | Refused up front; compile covers the built-in train step and objectives in FP32 or BF16 on built-in non-graph nets. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_compile_execution.py::test_out_of_scope_requests_are_refused_up_front` |
 | MT-06 | DoRA + QAT (topology-changing callback) | cpu / fp32 / torchao | Refused before prepare and the first batch, naming the DoRA layer and pointing to LoRA; the net, its weights and the callback's flags are unchanged. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_peft_dora.py::test_qat_refuses_a_dora_base_before_prepare_and_changes_nothing` |
 | MT-07 | QAT (topology-changing callback) + nn.MultiheadAttention | cpu / fp32 / torchao | Refused before prepare, naming attn.out_proj (read by its parent); the net is unchanged and its forward runs. | **unsupported** — the negative test passes (cpu evidence) | `tests/test_quantize_qat.py::test_qat_refuses_a_linear_its_parent_reads_directly` |
 

@@ -1,4 +1,4 @@
-# 11. Typed decisions
+# 12. Typed decisions
 
 `nnx.decisions` is NNx's **inference branch**: a provider-neutral way to ask a
 typed question and get labelled probabilities back, instead of reading
@@ -66,8 +66,9 @@ different question.
 `ChoiceResult` and `ScoreResult` carry a `distribution`: `(id, p)` pairs in
 the question's order. It must hold 2+ unique ids, each `p` finite in
 `[0, 1]`, summing to 1 within `PROBABILITY_TOLERANCE = 1e-6`. `BooleanResult`
-carries one `p_true` (`p_false` is derived). A provider's own output stays in
-`raw` (kept out of equality) and never mixes with the normalized fields.
+carries one `p_true`. When a provider gives `{"true": p, "false": q}`, both values are kept as
+given and `p_true + q` must be 1 within `PROBABILITY_TOLERANCE`; otherwise `p_false` is `1 - p_true`. A provider's
+own output stays in `raw` (kept out of equality) and never mixes with the normalized fields.
 
 `validate_response(question, response)` is the one validator every provider
 uses. For a Choice or Score, `response` is the provider's keyed output — a
@@ -76,12 +77,13 @@ order. These raise `InvalidDecisionResponse`:
 
 - a **missing**, **duplicate**, **unknown** or **unlabeled** (empty or
   non-string) id;
-- a probability outside `[0, 1]` (one too large for a float included);
+- a probability outside `[0, 1]` (an integer too large to convert to a float, such as `10**400`, is refused too);
 - a distribution that does not sum to 1.
 
 A malformed distribution is **never renormalized**: dividing by the sum would
 hide a provider bug. For a Boolean, `response` is `p_true` or
-`{"true": p, "false": 1 - p}`.
+`{"true": p, "false": q}` with `p + q` within `PROBABILITY_TOLERANCE` of 1
+(`q` is kept as `p_false`).
 
 **Scores are ordinal.** `ScoreResult.expected_index` is `sum(i * p_i)` over
 zero-based levels. It is a position between levels, useful for ranking. But
@@ -377,12 +379,13 @@ Building one calls no provider, runs no callback and draws no RNG; `run` and
 `arun` are the only effect boundaries.
 
 ```python
-from nnx.decisions import DecisionJob as Job, Follow, Limits
+from nnx.decisions import Boolean, DecisionJob as Job, Follow, Limits
 
 flags = Job.collect({                                   # independent questions, keyed
     "goal": Job.ask(Boolean("Mentions goal"), id="goal"),
     "bank": Job.ask(Boolean("Mentions bank"), id="bank"),
 })
+# topic and keeper are questions; sports_texts(answers) builds the follow-up texts
 routed = Job.ask(topic, id="topic").then(               # a dependent question
     lambda answers: Follow(Job.ask(keeper, id="keeper"), state=sports_texts(answers))
 )
@@ -415,19 +418,20 @@ result.calls                                           # provider calls made
       when it has one, else `capabilities().check(...)` when NNx can tell
       the state's modality. A list of texts is text, and so is a tuple of
       several inputs whose first part is one; a tensor or array is a
-      tensor.
+      tensor. A tuple of texts, or any other sequence of texts that is not
+      a `list`, is the provider's to judge, as in `collect`.
 
       Any other state (images as dicts, say) is the provider's to
-      judge, as in `collect` and `decide_result`. So is an empty list or
+      judge, as in `collect` and `decide_result`. So is a tensor-like object (one with `detach` and `dtype`) that has no `len()`, whose rows NNx cannot count. So is an empty list or
       tuple, which has no row to tell its modality by (a continuation that
       re-asks the rows that match and finds none, say); it is answered with
-      no results. One value is no batch and is refused: one `str`, or a
-      0-d tensor or array (alone or as a tuple's first part);
+      no results. A one-value state (one `str`, or a 0-d tensor or array, alone or as a
+      tuple's first part) is refused unless the provider has its own `check()`, which then judges it;
 
     - a `limits` that is neither `None` (the default `Limits()`) nor a
       `Limits`, such as a mapping, `{}` or `0`;
     - a `Limits.max_tokens` cap the provider cannot enforce (it needs
-      `count_tokens(questions, inputs)`);
+      `count_tokens(questions, state)`, where `state` is the job's state);
     - an abstention `policy` whose labels or `model_id` do not fit its
       question (checked by `ask`).
 
@@ -549,7 +553,12 @@ print(report.text())
   Finally, they carry the grouping unit (`group`) and the `perturbation`
   that produced them. A
   sample's input is a text, a tensor or array, or a tuple of them (several
-  inputs per sample, batched part by part).
+  inputs per sample, batched part by part). When a sample's input has no
+  stable digest (text holding a lone surrogate, a value JSON cannot hold
+  such as a NumPy `float32` scalar or `bytes`, or a list holding NaN),
+  `evaluate` still scores it but warns (`UserWarning`), and the report
+  records no sample set, so `compare_reports` cannot check that two
+  reports scored the same samples.
 - **Perturbations.** Perturbed samples keep their original's grouping unit.
   These helpers derive them:
     - `permute_options`;
@@ -560,10 +569,10 @@ print(report.text())
 - **Replay format.** One `Record` per provider output, one JSON object per
   line (`nnx.decision-record/1`, strict JSON). Each record holds:
     - sample id, question digest, provider and status;
-    - the answer (`distribution` or `p_true`), or the `reason` there is none;
+    - the answer (`distribution`, or `p_true` plus `p_false` when the provider gave its own), or the `reason` there is none; a record holds `p_false` only then (`read_records` refuses `"p_false": null`), and NNx 0.5.0 cannot read such a record;
     - model `revision`;
     - `prompt_identity` (by default a digest of the provider's `record()`);
-    - `execution` metadata (batch, size, `partial_batch`, seconds, attempt).
+    - `execution` metadata (batch, `batch_size`, `partial_batch`, seconds, attempt).
 
     A record is immutable: `execution` is read-only at every depth, its lists
     as tuples, and `state()` gives the plain JSON (for `json.dumps`, or to
@@ -619,6 +628,12 @@ print(report.text())
     replay NLL is exact by default, where the named `nll` floors
     probabilities at `1e-12`. A Boolean is the options `("true", "false")`.
 
+    Macro-F1 is the unweighted mean of each label's F1 over every label that
+    is true or predicted in the slice. Where a ratio's denominator is 0 it is
+    taken as 0 (the scikit-learn `zero_division=0` convention). So a label
+    the provider predicts but never has as its true answer (or the reverse)
+    scores F1 0 and lowers the mean; it is not left out of it.
+
 - **Resources** (`Resources`) say how cost was obtained: warmup, hardware,
   timing boundary, concurrency, batch count and seconds. They also say
   whether the numbers were `measured` (hardware required) or `supplied`.
@@ -646,8 +661,20 @@ print(report.text())
   for reports that share all of these:
     - the same split;
     - the same metric identity (metric set, `epsilon`, `n_bins`, policy);
-    - the same sample set (a digest of the samples' ids, questions, labels
-      and slicing), when both reports record it.
+    - the same model revisions and prompt identities (the distinct values
+      the scored records carry; a report that records none matches only one
+      that records none), unless you pass `same_records=False` to compare
+      two models or two prompts on the same samples;
+    - the same sample set (a digest of the samples' ids, questions, inputs,
+      labels and slicing), when both reports record it.
+
+    A report saved by NNx 0.5.0 or earlier (no `report_version`) compares
+    with a newer one with a `UserWarning`: only its split and metric
+    identity are checked.
+
+- **Policy split.** `evaluate` refuses a policy tuned on the evaluation
+  split (`tuning_split_id` equal to `split`): its coverage and risk would be
+  measured on the rows it was chosen on.
 - **Duplicates.** `collect` refuses duplicate sample ids before any call.
 
 It is not a leaderboard. No paid remote run is a default, and it never
@@ -820,8 +847,8 @@ re-exports the jobs, NLI and JEV features. The consumers are:
 - It does not execute actions based on a decision.
 - It does not assume that separately asked questions describe independent
   events; each question is answered on its own.
-- It does not call hosted models except through an adapter you build.
-  `JevProvider` (§6) is the only one. It needs the `jev` extra and your
+- It calls no hosted model except through an adapter. NNx ships one, `JevProvider`
+  (§6), which needs the `jev` extra and your
   credentials, and NNx never falls back to it silently. It does not fine-tune
   Jev models or ship credentials, and vendor numbers are not benchmarks —
   measure them (§8).

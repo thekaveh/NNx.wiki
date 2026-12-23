@@ -1,4 +1,4 @@
-# 19. Examples
+# 20. Examples
 
 Runnable scripts demonstrating common NNx patterns. Each is self-contained, with no external data dependencies, and CPU is sufficient unless a script's mode says otherwise. `decision_model_pilot.py --mode empirical` needs external resources and reports *blocked* without them. It also reports *blocked* with them, since its training runs outside this repository.
 
@@ -37,6 +37,7 @@ Working from a git checkout instead of PyPI? See [CONTRIBUTING.md §1](Contribut
 **Which examples are evidence.** `tests/test_examples_smoke.py` imports every
 example, runs many of them end to end and executes their bounded helpers.
 Examples that are only imported are references, not evidence that they work.
+Import-only today (no test executes them): 06, 13, 14, 17, 18, 19, 21, 23 and 24.
 Examples 01, 05 and 26 are the registered scenarios of the
 [feature-composition matrix](Feature-composition) (`EX-01`, `EX-05`,
 `EX-26`). To check one:

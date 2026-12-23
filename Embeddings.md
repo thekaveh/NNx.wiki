@@ -1,4 +1,4 @@
-# 6. Embeddings — Contrastive Trainer + FAISS Export
+# 7. Embeddings — Contrastive Trainer + FAISS Export
 
 `nnx.embeddings` is NNx's one RAG-adjacent surface. It trains a domain-specific text embedder via the existing SimCLR / NT-Xent contrastive machinery. It then exports the trained model to a FAISS index for downstream retrieval.
 
@@ -20,7 +20,7 @@ If you don't have pairs, or your off-the-shelf embedding is already good enough,
 pip install "thekaveh-nnx[embeddings]"
 ```
 
-Pulls in `faiss-cpu` and `sentence-transformers`. Both are optional at import time: `import nnx.embeddings` works even without them — the `ImportError` is deferred to the call site that actually needs each one.
+Pulls in `faiss-cpu` (used by `export_to_faiss`) and `sentence-transformers` (a convenience backbone source: NNx never imports it, and any `nn.Module` that maps `list[str]` to a tensor works). `import nnx.embeddings` works without either; `export_to_faiss` raises an `ImportError` naming the extra when `faiss` is missing.
 
 On macOS, the `faiss-cpu` and `torch` wheels each bundle their own OpenMP runtime. A process that loads both can abort ("OMP: Error #15") or crash inside a FAISS search. Set `KMP_DUPLICATE_LIB_OK=TRUE` and `OMP_NUM_THREADS=1` before you import either library. [`examples/ranking_offline.py`](Examples) shows how.
 
@@ -95,7 +95,7 @@ NNx's job ends here. Pick the retrieval framework that fits your stack — they 
 
 ### 4.1. `ContrastiveTextDataset`
 
-```python
+```text
 ContrastiveTextDataset(pairs: list[tuple[str, str]])
 ```
 
@@ -105,7 +105,7 @@ Raises `ValueError` on empty input or non-string entries. One pair is enough for
 
 ### 4.2. `pair_collate`
 
-```python
+```text
 pair_collate(batch: Iterable[tuple[str, str]]) -> tuple[list[str], list[str]]
 ```
 
@@ -125,7 +125,7 @@ loader = DataLoader(
 
 ### 4.3. `train_contrastive`
 
-```python
+```text
 train_contrastive(
     backbone,                       # SentenceTransformer or any nn.Module(list[str]) -> Tensor[B, D]
     dataset,                        # ContrastiveTextDataset or raw list of (anchor, positive)
@@ -149,7 +149,7 @@ For the full callback / checkpoint / `runs/<id>/` machinery, drop down to `text_
 
 ### 4.4. `embed_texts`
 
-```python
+```text
 embed_texts(
     backbone,
     texts: list[str],
@@ -164,7 +164,7 @@ Inference helper. Runs in `torch.no_grad()` + `eval()` mode. The same call that 
 
 ### 4.5. `text_contrastive_train_step_factory`
 
-```python
+```text
 text_contrastive_train_step_factory(*, temperature=0.5) -> TrainStepFn
 ```
 
@@ -172,7 +172,7 @@ Lower-level: returns an `nnx.TrainStepFn` suitable for `NNModel.train(train_step
 
 ### 4.6. `export_to_faiss`
 
-```python
+```text
 export_to_faiss(
     backbone,
     corpus: list[str],
@@ -193,11 +193,11 @@ For approximate search at scale, switch `index_type="IndexHNSWFlat"`. The wrappe
 
 ### 4.7. `export_to_safetensors`
 
-```python
+```text
 export_to_safetensors(backbone, out_path) -> str
 ```
 
-Persists the backbone's `state_dict()` to disk for HuggingFace Hub / sentence-transformers reload. Uses the `safetensors` format when the `safetensors` package is importable (it's a transitive dep of `sentence-transformers≥3`); falls back to plain `torch.save` otherwise.
+Persists the backbone's `state_dict()` to disk for HuggingFace Hub / sentence-transformers reload, in the `safetensors` format. NNx writes the file itself, so the `safetensors` package is not needed and the file is never a pickle. The write is atomic. A non-tensor state entry, a sparse, quantized, nested or meta tensor, or a dtype safetensors cannot hold, raises `TypeError` naming the keys.
 
 ## 5. How it composes with the rest of NNx
 

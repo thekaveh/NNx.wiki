@@ -1,4 +1,4 @@
-# 16. Architecture
+# 17. Architecture
 
 ## 1. Package and lifecycle overview
 
@@ -130,7 +130,7 @@ nothing.
 
 In a process that called `init_process_group()`, the Gloo default group
 still initialized at interpreter exit is destroyed then, before the interpreter
-finalizes. A failed `train()` or `shutdown()` leaves it that way. Exit then
+finalizes. If `train()` or `shutdown()` fails, the Gloo default group stays initialized, and exit then
 waits for a collective still in flight. Otherwise a Gloo worker thread could
 release that collective during finalization and abort the process with
 `std::terminate` (exit -6).
@@ -179,9 +179,11 @@ rank. Monitors, `EarlyStopping`, BEST and the plateau scheduler decide alike.
 Every rank returns the same `NNRun` (id, records and the writer's
 provenance).
 
-Each step gathers the batch's outputs and targets, and validation gathers
-every scored output once. That traffic suits supervised models, not models
-with huge outputs such as large-vocabulary logits.
+Each step gathers every rank's confusion counts (a categorical task or a
+task-free cross-entropy model without `extra_metrics` or output-based
+training metrics) or else the batch's outputs and targets, and validation
+gathers every scored output once. The outputs traffic suits supervised
+models, not models with huge outputs such as large-vocabulary logits.
 
 **One writer.** Only the writer rank (`DDP(writer_rank=0)`) holds the run
 lease. It alone writes history, LAST / BEST / phase checkpoints, deferred

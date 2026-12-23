@@ -1,10 +1,12 @@
-# 5. HuggingFace Hub integration
+# 6. HuggingFace Hub integration
 
 NNx ships first-class interop with the HuggingFace ecosystem:
 
 1. **safetensors** as an opt-in checkpoint format on `NNCheckpoint` —
-   safe (no arbitrary-code unpickling), mmap-friendly, and readable by
-   ComfyUI / vLLM / AutoGPTQ / `transformers` tools.
+safe (no arbitrary-code unpickling), mmap-friendly, and readable by
+any safetensors reader. The tensors keep NNx's own parameter names and
+NNx's `config.json` has no `architectures` field, so loading the file as
+a model in vLLM or `transformers` is not supported today.
 2. **`PyTorchModelHubMixin`** on `NNModel` — free `save_pretrained` /
    `push_to_hub` / `from_pretrained` for distributing models via the
    Hub.
@@ -33,15 +35,15 @@ Use safetensors when **any** of the following is true:
   outside your machine. Pickle checkpoints can execute arbitrary code
   on load (see the security note on `NNCheckpoint.from_file`);
   safetensors cannot.
-- You need to load weights into a non-Python tool (ComfyUI, vLLM,
-  AutoGPTQ, `transformers`-aware loaders).
+- You need to read the tensors outside NNx, or outside Python, with a
+safetensors reader.
 - You care about mmap-based zero-copy loads — safetensors files are
   laid out so the underlying tensors can be mapped directly from disk.
 
 Pickle remains the default. It is the right choice for local-only
 training runs where the convenience of `torch.save`-ing the full
-dataclass outweighs the security trade-off. That save preserves the
-`OrderedDict` key order and the `NNCheckpoint` identity.
+dataclass outweighs the security trade-off. A pickle checkpoint (`torch.save` of the whole
+`NNCheckpoint`) preserves the `OrderedDict` key order and the dataclass identity.
 
 ### 1.2. Writing a safetensors checkpoint
 
@@ -63,7 +65,7 @@ ckpt.to_file("checkpoint.pt")                            # legacy default
 ckpt.to_file("checkpoint.safetensors", format="safetensors")
 ```
 
-`NNParams`, `NNModelParams`, and `NNIterationDataPoint` are
+`NNParams`, `NNModelParams`, `NNIterationDataPoint` and the transform recipe are
 JSON-serialized into the safetensors `metadata` dict. The format spec
 limits metadata to `str -> str`, so a JSON wrapper is the cleanest
 fit. The net's tensors are detached and cloned, because safetensors refuses
@@ -73,6 +75,11 @@ standard `save_file`.
 Writes are atomic. The file is staged in a hidden temporary file beside
 `<path>`, flushed to disk and `os.replace`-d into place. This matches the
 same KeyboardInterrupt-safety guarantee that the pickle path provides.
+
+A runtime-only module (`MissingModelFactoryError`), a recorded transform NNx
+cannot replay from data (`ValueError`, as `save_pretrained` refuses it) and a
+record value JSON cannot hold (`TypeError`) are refused before anything is
+written; keep such a checkpoint as `format="pickle"`.
 
 ### 1.3. Reading a checkpoint of either format
 
@@ -103,7 +110,8 @@ model = NNModel.from_checkpoint(ckpt)
 Use `save_pretrained` / `push_to_hub` / `from_pretrained` for
 **distribution**: shipping a trained NNModel so others can
 `from_pretrained("you/your-model")` and run it. The flat on-disk layout
-this writes (`model.safetensors` + `config.json` + `README.md`) is what
+this writes (`model.safetensors` + `config.json` + `nnx_hub_manifest.json` +
+`README.md`, plus `tokenizer.json` for a `GenerativeNNModel`) is what
 the Hub expects, and it's what downstream tools probe for.
 
 Keep using `NNCheckpoint` for **local training state**. The
@@ -129,18 +137,21 @@ model = NNModel(
 model.save_pretrained("./my-model")
 ```
 
-This writes three files into `./my-model/`:
+This writes these files into `./my-model/`:
 
 - `model.safetensors` — `self.net.state_dict()` as safetensors.
 - `config.json` — `{"net_params": <state>, "params": <state>}`, using
   the same public `state()` form NNRun hashes for `run.id` grouping. A
   model built from a registered factory (§2.6) has no `net_params`; its
-  `params.net` is the `ModelSpec` descriptor.
+  `params.net` is the `ModelSpec` descriptor. A model `nnx.merge.merge`
+  built also writes `"merge"`, its merge record (the method, its arguments
+  and the weight digests of the base and each fine-tune), and
+  `from_pretrained` restores it as `merge_record`.
 
     A recorded recipe (`nnx.transforms`, see
     [Surgery §8](Model-surgery#8-recorded-recipes-surgery-that-checkpoints-can-rebuild))
     can change a model's topology. Such a model writes its ordered operations
-    to `"transforms"`, each with its id, version, targets and config. A
+    to `"transforms"`, each with its `name`, `version` and `options` (the operation's own state). A
     torchao QAT conversion (`QATLifecycleCallback`) is recorded there too.
     A model with neither has an empty list.
     It is saved only while its topology is exactly its base plus that recipe.
@@ -155,7 +166,10 @@ This writes three files into `./my-model/`:
     `nnx.bundles.export_bundle` does. Keep such a model in its run's pickle
     checkpoints.
 
+- `nnx_hub_manifest.json` — the SHA-256 and size of each file above, written last. `from_pretrained` verifies it before it builds anything.
 - `README.md` — auto-generated model card from the mixin.
+
+A save is staged in a hidden `.nnx-hub-*` directory inside the target (inside the directory a symlink names), and each file moves into place only after the whole save succeeds, so a refused or failed save leaves the previous artifact intact. Staging inside the target keeps every move on one filesystem, so the target can be a mount point (a container volume), and only the target itself needs to be writable. A save killed part-way can leave the hidden directory behind; remove it before uploading the directory. An existing `README.md` is kept. A `tokenizer.json` that this save does not produce is removed last, after the new manifest is in place, and only if an earlier NNx save wrote it: the previous manifest lists it with the digest the file still has. The files move in a fixed order, with `config.json` and then the manifest last. If the process stops during the move, the directory can hold new files beside the previous manifest. Load refuses that mix, because the manifest's digests no longer match, so it is detected rather than read silently. Run `save_pretrained` again to repair the directory.
 
 ### 2.3. Load from a local directory
 
@@ -164,20 +178,25 @@ from nnx import NNModel
 model = NNModel.from_pretrained("./my-model")
 ```
 
-`from_pretrained` reads `config.json` and rebuilds `NNParams` and
-`NNModelParams` via their public `from_state` constructors. It replays any
+`from_pretrained` reads `config.json` and rebuilds `NNParams` via `NNParams.resolve_from_state`
+(LM configs become `NNTransformerParams`) and `NNModelParams` via `from_state`. It replays any
 recorded `"transforms"` on the fresh base: LoRA wrappers are rebuilt, and
 low-rank factors are allocated in their recorded shape (no SVD). It then
 loads the safetensors weights into the freshly-built `self.net`.
 
+Before it builds anything, `from_pretrained` verifies `nnx_hub_manifest.json`: every listed file must exist and match its digest, and paths must stay inside the directory. For a built-in net it also builds the declared network on the meta device and compares it with the tensor shapes in the `model.safetensors` header, so a config whose shapes do not match its weights is refused before any memory is allocated. A config and header that agree are built as declared, however large. A registered model factory (`ModelSpec`) is never run on the meta device: it runs once, and its module is checked against the weights after the build, before any weight loads; so is a built-in net whose constructor or recorded transforms cannot run on the meta device. Inspect an untrusted `config.json` first. A directory saved before manifests existed still loads, with a `UserWarning`.
+
 An unknown
 operation or version is refused before any tensor is loaded. The error names
-both possible causes: an operation of a newer NNx, or a callback's own
-transform that only its producer can rebuild. Tensors round-trip bit-exactly.
+the three possible causes: an operation of a newer NNx, a recipe operation of
+your own that this process has not registered (call
+`nnx.transforms.register_transform_op` before `from_pretrained`), or a
+callback's own transform that only its producer can rebuild. Tensors
+round-trip bit-exactly.
 
-The params' `state()` round-trips too, except `NNModelParams.device`. It
-takes `map_location` (default `"cpu"`), so a GPU or MPS model reloads on the
-CPU unless you pass one.
+The params' `state()` round-trips too. `from_pretrained` replaces `NNModelParams.device`
+with its `map_location` (default `"cpu"`), so a GPU or MPS model reloads on the CPU
+unless you pass one.
 
 The saved precision policy is resolved again on the destination device.
 `precision=` replaces it, and the legacy `mixed_precision` flag with it.
@@ -242,6 +261,16 @@ it with `MissingModelFactoryError` before any directory or file is written,
 and `push_to_hub` before any repository is created. Register a factory and
 train from a `ModelSpec` to publish it.
 
+A net with a forward hook, a forward pre-hook or a
+patched instance `forward` that its descriptor does not build is refused
+too, before anything is written: hooks are not part of a `state_dict`, so
+`from_pretrained` would run the net without them. Hooks a registered model
+factory installs while it builds the net are allowed, because loading runs
+the factory again. `NNModel.train` and `Trainer.train` only warn about such
+hooks, since a run's checkpoints are reloaded by your own code, which can
+register them again; a hook a callback registers in `on_train_begin` and
+removes in `on_train_end` raises no warning.
+
 ## 3. Three artifact formats and their trust boundaries
 
 NNx writes three kinds of artifact. Each has one reader, and no reader opens
@@ -249,7 +278,7 @@ another's files:
 
 | Format | Written by | Holds | Read by | Trust boundary |
 |---|---|---|---|---|
-| Pickle checkpoint `runs/<id>/checkpoints/<tag>.pt` (+ `.opt.<generation>.pt` sidecar) | `NNModel.train`, `NNCheckpoint.save` / `to_file()` | weights, params, epoch record, and the training state that resumes the run | `NNCheckpoint.from_file` / `load`, `train(resume_from_run_id=...)` | **Unpickles** (`torch.load(weights_only=False)`): only files you produced. |
+| Pickle checkpoint `runs/<id>/checkpoints/<tag>.pt` (+ `.opt.<generation>.pt` sidecar) | `NNModel.train`, `NNCheckpoint.save` / `to_file()` | weights, params, epoch record, and the training state that resumes the run | `NNCheckpoint.from_file` / `load`, `train(NNTrainParams(resume_from_run_id=...))` | **Unpickles** (`torch.load(weights_only=False)`): only files you produced. |
 | safetensors checkpoint / Hub distribution | `to_file(format="safetensors")`, `save_pretrained` / `push_to_hub` | weights and params (no optimizer or RNG state) | `NNCheckpoint.from_file`, `NNModel.from_pretrained` | Data only; `from_pretrained` downloads from the Hub when given a repo id. |
 | Run bundle `<dir>/bundle.json` + `g-<generation>/` | `nnx.bundles.export_bundle` | weights, params, epoch record, training state (a `"resume"` bundle) or none (`"inference"`), calibrator records | `inspect_bundle`, `validate_bundle`, `reconstruct_bundle` | Data only: safetensors plus schema-validated JSON, checked against SHA-256 sums before any tensor is read; never unpickles, imports code or downloads. |
 
@@ -298,3 +327,38 @@ See [Concepts §22](Concepts#22-run-bundles-nnxbundles) and
   takes `(net_params, params)` keyword args at `__init__`. It also takes
   the keyword-only `module=` / `batch_adapter=` for your own modules. The
   mixin is purely additive. Existing code keeps working unchanged.
+
+## 5. Export a TransformerNN as a Hugging Face Llama checkpoint
+
+`nnx.interop.write_hf_llama` writes a `TransformerNN` and its tokenizer as a
+`transformers.LlamaForCausalLM` directory: `config.json` (with
+`"architectures": ["LlamaForCausalLM"]`), `model.safetensors`,
+`tokenizer.json`, `tokenizer_config.json` and `generation_config.json`.
+It needs the `hub` extra.
+
+```python
+from nnx.interop import write_hf_llama
+
+write_hf_llama(net, tokenizer, "out/llama-hf", dtype="bfloat16")
+# or, from a GenerativeNNModel with a tokenizer:
+model.to_hf_llama("out/llama-hf")
+```
+
+NNx rotates consecutive channel pairs of each attention head; Hugging Face's
+Llama rotates the two halves of the head. The export reorders each head's
+query and key rows so `transformers` computes the same logits; the tests
+check this within 1e-4.
+
+- The export refuses what `write_gguf` refuses (a PEFT adapter, an unbaked or
+  kept prune mask, a legacy weight-norm hook, state the tensor map does not
+  read), and any `NNTransformerParams` option it cannot express (`causal=False`,
+  `qk_norm=True`, an `attn_gate`, `norm="dyt"`). Call
+  `nnx.prune.bake_masks(model)` before exporting a model pruned with
+  `keep_mask=True`.
+- `num_key_value_heads` is `n_kv_heads` for a grouped-query network (`NNTransformerParams(n_kv_heads=k)`)
+  and `num_attention_heads` otherwise.
+- Only `tokenizer.json` carries the tokenizer. NNx's `train_bpe` tokenizer
+  splits on whitespace, not GPT-2 bytes, so other runtimes that rebuild a
+  tokenizer from the vocabulary alone can tokenize text differently; feed
+  them token ids.
+- Loading the directory in vLLM, SGLang or MLX-LM is not tested here.
