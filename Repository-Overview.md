@@ -48,6 +48,10 @@ NNx is a PyTorch library. It is unrelated to Flax NNX (`flax.nnx`), Google's neu
 
 ## 1. Overview
 
+[![A doodle of a bicycle beside the network's guess, bicycle, with a play button](images/teasers/doodles.jpg)](Showcase)
+
+Watch NNx teach a network to guess doodles in ten short steps (76 seconds, with sound). The [Showcase](Showcase) has the video and the notebook behind it.
+
 ### 1.1. Capabilities
 
 - **Training loop** — `NNModel` train, evaluate and predict, with callbacks, schedulers, FP32/FP16/BF16 precision, gradient accumulation and clipping, declared metrics, and a multi-optimizer `Trainer`.
@@ -358,6 +362,7 @@ The documentation below covers the public API, architecture, extension contracts
 - [HuggingFace Hub](HuggingFace-Hub) — safetensors checkpoints and `save_pretrained` / `push_to_hub` / `from_pretrained` on `NNModel`.
 - [Embeddings + FAISS export](Embeddings) — train a text embedder with contrastive learning and export a FAISS index.
 - [Model surgery](Model-surgery) — the `nnx.surgery` primitives, their function-preservation contract, and the load, edit, refine and save workflow.
+- [Showcase](Showcase) — short videos of NNx at work, each with the notebook behind it.
 - [API reference](API-reference) — signatures and docstrings for public symbols.
 - [Comparison vs Lightning / HF / fastai](Framework-comparison) — when to use NNx or another PyTorch training toolkit, compared axis by axis.
 - [Architecture](Architecture) — the system overview and exact training lifecycle, including callback, scheduler, history, and checkpoint ordering.
